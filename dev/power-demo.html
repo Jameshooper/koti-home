@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koti Power tab demo</title>
+<!-- Serve the repo root (python3 -m http.server) and open /dev/power-demo.html?dark=1&day=2026-10-25
+     The fake hass makes up quarter-hours, so no Home Assistant is needed. -->
+<body style="margin:0">
+<div id="host"></div>
+<script type="module">
+import { createPowerView } from "../custom_components/koti/www/power-view.js";
+
+const params = new URLSearchParams(location.search);
+const Q = 900000, H = 3600000;
+const hostEl = document.getElementById("host");
+const shadow = hostEl.attachShadow({ mode: "open" });
+if (params.get("dark")) hostEl.setAttribute("dark", "");
+const dark = !!params.get("dark");
+shadow.innerHTML = `<style>
+:host { display:block; min-height:100vh; font: 16px/1.45 -apple-system, "Segoe UI", sans-serif;
+  --k-bg:#f3f4f7; --k-card:#fff; --k-ink:#121722; --k-muted:#5c6577; --k-line:#e3e6ec; --k-soft:#eef0f4; --k-blue:#2c7bd6;
+  background: var(--k-bg); color: var(--k-ink); }
+:host([dark]) { --k-bg:#0c1220; --k-card:#141c2d; --k-ink:#edf1f7; --k-muted:#93a0b6; --k-line:#24304a; --k-soft:#1c2639; --k-blue:#4fa8e8; }
+* { box-sizing: border-box; min-width: 0; }</style><div id="embed"></div>`;
+
+/* Made-up use: a base load, a morning and evening peak, and appliance bursts. */
+const usage = (t) => {
+  const d = new Date(t + 2 * H), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  const base = 0.12 + 0.05 * Math.sin(t / 7e6);
+  const peak = 0.35 * Math.exp(-((h - 7.5) ** 2) / 1.2) + 0.55 * Math.exp(-((h - 18.5) ** 2) / 2.5);
+  const burst = ((Math.floor(t / Q) * 2654435761) >>> 0) % 23 === 0 ? 0.5 : 0;
+  return +(base + peak / 4 + burst / 4).toFixed(4);
+};
+const rowsFor = (start, end, until, hourlyBefore) => {
+  const out = [];
+  for (let t = Math.ceil(start / Q) * Q; t < end && t < until; t += Q) {
+    const hourly = t < Date.parse(hourlyBefore);
+    out.push([new Date(t).toISOString().replace(".000Z", "Z"), hourly ? +(usage(t - (t % H)) ).toFixed(4) : usage(t)]);
+  }
+  return out;
+};
+const dev = {
+  "sensor.dishwasher_power": { name: "Dishwasher power", runs: [[18.2, 20.0, 1900]] },
+  "sensor.oven_power": { name: "Oven power", runs: [[17.0, 18.0, 2300]] },
+  "sensor.sauna_power": { name: "Sauna power", runs: [[19.5, 21.5, 6000]] },
+  "sensor.dryer_power": { name: "Dryer power", runs: [[8.0, 9.5, 2400]] },
+  "sensor.broken_power": { name: "Broken power", runs: [] },
+};
+const hass = {
+  locale: { language: "en" }, themes: { darkMode: dark },
+  states: {
+    "sensor.nordpool": { state: "8", attributes: { unit_of_measurement: "c/kWh", today: Array.from({ length: 24 }, (_, i) => 4 + 10 * Math.abs(Math.sin(i / 3.5))) } },
+    ...Object.fromEntries(Object.entries(dev).map(([id, v]) => [id, { state: "0", attributes: { friendly_name: v.name } }])),
+  },
+  async callWS(msg) {
+    await new Promise((r) => setTimeout(r, 30));
+    if (params.get("fail") && /intervals$/.test(msg.type)) throw new Error("unknown command");
+    const start = Date.parse(msg.start || msg.start_time), end = Date.parse(msg.end || msg.end_time), now = Date.now();
+    if (msg.type === "helen_energy/intervals") return { intervals: rowsFor(start, end, now - 9 * H, "2026-12-14T22:00:00Z") };
+    if (msg.type === "tampere_sahko/intervals") return { intervals: rowsFor(Math.max(start, now - 40 * H), end, now - 6 * H, "2026-12-14T22:00:00Z"), latest_end: null };
+    if (msg.type === "recorder/statistics_during_period") {
+      const rows = []; for (let t = start; t < end; t += H) rows.push({ start: t, mean: (4 + 10 * Math.abs(Math.sin(((t - start) / H) / 3.5))) / 100 * 100 / 100 });
+      return { "sensor.nordpool": rows.map((r) => ({ ...r, mean: r.mean })) };
+    }
+    if (msg.type === "history/history_during_period") {
+      const out = {}, day0 = new Date(start); day0.setUTCHours(0, 0, 0, 0);
+      for (const id of msg.entity_ids) {
+        const rows = [{ s: "0", lu: start / 1000 }];
+        for (const [a, b, w] of dev[id].runs) {
+          const base = start + a * H; // start is local midnight
+          if (base < end) { rows.push({ s: String(w), lu: base / 1000 }); rows.push({ s: "3", lu: Math.min(end, start + b * H) / 1000 }); }
+        }
+        out[id] = id === "sensor.broken_power" ? [{ s: "unavailable", lu: start / 1000 }] : rows;
+      }
+      return out;
+    }
+    throw new Error("not allowed: " + msg.type);
+  },
+};
+const box = document.createElement("div");
+shadow.getElementById("embed").append(box);
+window.view = createPowerView(box, () => ({ hass, cfg: { price: "sensor.nordpool", kwh_charges: 6.5, power_devices: Object.keys(dev), power_on_watts: 300 } }));
+if (params.get("day")) {
+  setTimeout(() => {
+    const target = params.get("day");
+    // step day by day from today to the wanted day using the real buttons
+    const today = new Date().toISOString().slice(0, 10);
+    let n = Math.round((Date.parse(today) - Date.parse(target)) / 86400000);
+    const prev = box.querySelector('[data-pv="prev"]'), next = box.querySelector('[data-pv="next"]');
+    const go = () => { if (n > 0) { prev.click(); n--; setTimeout(go, 60); } };
+    go();
+  }, 200);
+}
+</script>

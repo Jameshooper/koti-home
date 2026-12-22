@@ -1,0 +1,22 @@
+{
+  "domain": "koti",
+  "name": "Koti home hub",
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "history",
+    "calendar"
+  ],
+  "codeowners": [
+    "@Jameshooper"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/Jameshooper/koti-home",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Jameshooper/koti-home/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.5.1"
+}

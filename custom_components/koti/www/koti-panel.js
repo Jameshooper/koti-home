@@ -1,0 +1,823 @@
+/* Koti - one page for the things you check every day at home.
+ *
+ * A front-end panel inside Home Assistant's own page, with the normal login. It reads only
+ * the entities listed in the panel config (see panel.py) and can only lock and unlock the
+ * chosen lock, run the chosen unlock script, and turn the chosen car heater on or off.
+ * The Heating and Car tabs show the Thermo and Eberspächer pages themselves, loaded from
+ * Home Assistant's own list of panels, so those keep their own limits. Dinner and sous vide
+ * come from the sensors the Ruoka app publishes; the cooker is shown, never switched here.
+ * The look comes from home.css, which the other apps share. */
+
+/* The shared look and this page's data code, loaded with this file's own ?v= suffix so a new version
+ * reaches phones. Never wait for them at the top of this file: Home Assistant opens the page as soon
+ * as the file has loaded, and a page that is not registered by then stays blank. */
+const local = (file, n) => new URL(`./${file}${new URL(import.meta.url).search || "?v="}${n ? `&try=${n}` : ""}`, import.meta.url);
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const waiting = new Set();
+let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents;
+const wait = (page, text = "Loading…") => {
+  const note = document.createElement("p");
+  note.setAttribute("role", "status");
+  note.style.cssText = "margin:0;padding:40vh 24px 0;text-align:center;font:16px -apple-system,system-ui,sans-serif;color:var(--secondary-text-color,#777)";
+  note.textContent = text;
+  page.shadowRoot.replaceChildren(note);
+};
+(async () => {
+  for (let n = 0; !HOME_CSS; n++) {
+    try {
+      const [css, data] = await Promise.race([
+        Promise.all([fetch(local("home.css", n)), import(local("today-data.js", n))]),
+        pause(10000).then(() => { throw new Error("timeout"); }),
+      ]);
+      if (!css.ok) throw new Error(`home.css: ${css.status}`);
+      const text = await css.text();
+      ({ doorState, sensorState, nextEvents, gameDay, todayEvents } = data);
+      HOME_CSS = text;
+    } catch (_) {  // a phone waking up often has no connection for a moment
+      if (n > 1) waiting.forEach((page) => wait(page, "No connection to Home Assistant. Trying again…"));
+      await pause(Math.min(500 * 2 ** n, 8000));
+    }
+  }
+  waiting.forEach((page) => { page.shadowRoot.replaceChildren(); if (page._hass) page.hass = page._hass; });
+  waiting.clear();
+})();
+
+const CSS = `
+* { box-sizing: border-box; min-width: 0; }
+.bar, .page, .embed { position: relative; z-index: 1; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+/* The blur sits on its own layer: on the bar itself it would trap the phone's fixed tab bar */
+.bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--k-bg) 40%, transparent);
+  backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); border-bottom: 1px solid var(--k-edge); }
+.menu { display: none; width: 44px; height: 44px; border: 0; border-radius: 22px; background: var(--k-soft); }
+:host([narrow]) .menu { display: grid; place-items: center; }
+.brand { font-weight: 700; font-size: 18px; }
+.tabs { margin-left: auto; display: flex; background: var(--k-soft); border-radius: 12px; padding: 3px; gap: 2px; }
+.tabs button { border: 0; background: none; border-radius: 9px; padding: 7px 14px; font-size: 14px; font-weight: 600; color: var(--k-muted); min-height: 40px;
+  display: flex; align-items: center; gap: 7px; }
+.tabs button[aria-pressed="true"] { background: var(--k-card); color: var(--k-ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.page { max-width: 1240px; margin: 0 auto; padding: 16px 16px calc(28px + env(safe-area-inset-bottom) + var(--k-nav, 0px));
+  display: grid; gap: 14px; grid-template-areas: "hero" "door" "today" "chart" "mini" "games" "food" "school" "people"; }
+.hero { grid-area: hero; display: flex; flex-direction: column; gap: 10px; }
+.hero .wx { text-align: left; }
+.date { font-size: 14px; color: var(--k-muted); }
+h1 { margin: 2px 0 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 700; }
+.wx { display: flex; gap: 20px; text-align: right; }
+.wx b { display: block; font-size: clamp(22px, 3vw, 30px); font-weight: 650; font-variant-numeric: tabular-nums; }
+.wx span { font-size: 13px; color: var(--k-muted); }
+.card { background: var(--k-card); border-radius: 24px; padding: 16px; border: 1px solid var(--k-line); }
+.door { grid-area: door; width: 100%; border: 0; text-align: left; display: flex; align-items: center; gap: 14px;
+  padding: 16px 18px; border-radius: 24px; background: var(--k-green-bg); min-height: 84px; }
+.door.warn { background: var(--k-warn-bg); }
+.door.alert { background: var(--k-red-bg); }
+.door .ic { width: 52px; height: 52px; border-radius: 26px; background: var(--k-green); display: grid; place-items: center; flex: none; }
+.door.warn .ic { background: var(--k-warn); }
+.door.alert .ic { background: var(--k-red); }
+.door .t { font-size: 17px; font-weight: 650; }
+.door .s { font-size: 13px; color: var(--k-green-ink); }
+.door.warn .s, .door.alert .s { color: var(--k-ink); opacity: .8; }
+.door .bat { flex: none; margin-left: auto; font-size: 13px; color: var(--k-muted); white-space: nowrap; }
+.chart { grid-area: chart; display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.h { font-size: 16px; font-weight: 650; }
+.sub { font-size: 13px; color: var(--k-muted); }
+.plot { position: relative; height: 170px; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot text { font: 12px -apple-system, Inter, sans-serif; paint-order: stroke; stroke: var(--k-card); stroke-width: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--k-muted); }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 5px; margin-right: 5px; vertical-align: 0; }
+.mini { grid-area: mini; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.stat { display: flex; flex-direction: column; gap: 6px; }
+.stat .big { font-size: 30px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat .line { font-size: 13px; color: var(--k-muted); }
+.ring { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.ring > div { width: 50px; height: 50px; border-radius: 50%; background: var(--k-card); display: grid; place-items: center; font-weight: 650; font-size: 15px; }
+.act { margin-top: auto; min-height: 44px; border: 0; border-radius: 22px; font-weight: 600; font-size: 14px; padding: 0 14px; }
+.act.heat { background: var(--k-heat); color: #fff; }
+.act.stop { background: var(--k-heat-bg); color: var(--k-heat); }
+.act.soft { background: var(--k-cheap); color: var(--k-green-ink); }
+.school { grid-area: school; display: flex; flex-direction: column; gap: 10px; }
+.kids { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: 8px; }
+.kid { display: flex; gap: 10px; align-items: center; border: 0; background: var(--k-soft); border-radius: 16px; padding: 10px 12px; text-align: left; min-height: 52px; }
+.av { width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none;
+  background: color-mix(in srgb, var(--k-school) 22%, var(--k-card)); color: var(--k-school); }
+.kid .n { font-size: 14px; font-weight: 600; }
+.kid .l { font-size: 13px; color: var(--k-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kid .st { margin-left: auto; font-size: 13px; white-space: nowrap; font-weight: 600; }
+.ok { color: var(--k-green); } .warn-t { color: var(--k-warn); }
+.people { grid-area: people; display: flex; flex-direction: column; gap: 8px; }
+.person { display: flex; gap: 10px; align-items: center; border: 0; background: none; padding: 4px 0; text-align: left; width: 100%; }
+.person img, .person .av { width: 36px; height: 36px; border-radius: 18px; object-fit: cover; }
+.person .w { margin-left: auto; font-size: 13px; color: var(--k-muted); }
+.tap { cursor: pointer; }
+.food { grid-area: food; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--k-line); text-align: left; width: 100%; }
+.dish { font-size: 19px; font-weight: 650; line-height: 1.25; }
+.days { display: grid; gap: 6px; margin-top: 4px; }
+.day { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; font-size: 13px; border: 0; background: none; padding: 6px 0; text-align: left; width: 100%; min-height: 32px; align-items: center; }
+.dishbtn { display: flex; flex-direction: column; gap: 4px; border: 0; background: none; padding: 0; text-align: left; width: 100%; }
+.day span:first-child { color: var(--k-muted); white-space: nowrap; }
+.day span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv { border: 1px solid var(--k-line); text-align: left; width: 100%; }
+.meter { height: 8px; border-radius: 4px; background: var(--k-soft); overflow: hidden; }
+.meter > div { height: 100%; background: var(--k-green); }
+.frame { width: 100%; height: calc(100vh - 65px - var(--k-nav, 0px)); height: calc(100dvh - 65px - var(--k-nav, 0px) - var(--k-nav-safe, 0px)); border: 0; display: block; background: var(--k-bg); }
+.embed { min-height: calc(100vh - 65px); padding-bottom: calc(var(--k-nav, 0px) + var(--k-nav-safe, 0px)); }
+.games { grid-area: games; display: flex; flex-direction: column; gap: 8px; }
+.game { display: flex; gap: 10px; align-items: center; border: 0; background: none; padding: 4px 0; min-height: 44px; text-align: left; width: 100%; }
+.game .g { flex: 1; } .game .g b { display: block; font-size: 15px; font-weight: 600; }
+.game .g span { display: block; font-size: 13px; color: var(--k-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game .tag { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.game .tag i { font-style: normal; border-radius: 9px; padding: 2px 9px; border: 1px solid transparent; }
+.game .tag .match { background: var(--k-heat); color: #fff; }
+.game .tag .training { border-color: var(--k-muted); color: var(--k-ink); }
+.agenda { grid-area: today; display: flex; flex-direction: column; gap: 4px; }
+.agenda ul { list-style: none; margin: 0; padding: 0; }
+.agenda li { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; padding: 7px 0; align-items: baseline; }
+.agenda .when { font-size: 14px; color: var(--k-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.agenda b { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.agenda .where { display: block; font-size: 13px; color: var(--k-muted); overflow-wrap: anywhere; }
+.agenda .done b { font-weight: 500; color: var(--k-muted); }
+.agenda .note { font-size: 14px; color: var(--k-muted); padding: 6px 0; }
+.empty { max-width: 520px; margin: 48px auto; padding: 0 16px; text-align: center; color: var(--k-muted); }
+.empty b { display: block; color: var(--k-ink); font-size: 20px; margin-bottom: 6px; }
+.hide { display: none !important; }
+.card, .door, .kid, .stat, .food, .sv, .tabs, .menu {
+  background: linear-gradient(160deg, var(--k-glass-hi), transparent 60%), var(--k-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--k-edge);
+  box-shadow: var(--k-glass-shadow), inset 0 1.5px 1px var(--k-spec), inset 0 -1px 2px rgba(255,255,255,.08); }
+@media (prefers-reduced-transparency: reduce) {
+  .card, .door, .kid, .stat, .food, .sv, .tabs, .menu { background: var(--k-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+.door { background: linear-gradient(160deg, var(--k-glass-hi), transparent 60%), color-mix(in srgb, var(--k-green) 26%, var(--k-glass)); }
+.door.warn { background: linear-gradient(160deg, var(--k-glass-hi), transparent 60%), color-mix(in srgb, var(--k-warn) 26%, var(--k-glass)); }
+.door.alert { background: linear-gradient(160deg, var(--k-glass-hi), transparent 60%), color-mix(in srgb, var(--k-red) 26%, var(--k-glass)); }
+.kid { background: color-mix(in srgb, var(--k-card) 35%, transparent); box-shadow: inset 0 1px 1px var(--k-spec); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.tabs { padding: 3px; border-radius: 14px; }
+.tabs button[aria-pressed="true"] { background: var(--k-glass-hi); background-color: color-mix(in srgb, var(--k-card) 70%, transparent); box-shadow: 0 2px 8px rgba(0,0,0,.14), inset 0 1px 1px var(--k-spec); }
+.act { box-shadow: inset 0 1px 1px rgba(255,255,255,.35); }
+@media (min-width: 1000px) {
+  .page { grid-template-columns: 300px minmax(0, 1fr) 320px; padding: 28px 32px 40px; gap: 18px;
+    grid-template-areas: "hero hero hero" "door chart mini" "people chart mini" "food today games" "school school school"; }
+  .page.no-today { grid-template-areas: "hero hero hero" "door chart mini" "people chart mini" "food games games" "school school school"; }
+  .page.no-games { grid-template-areas: "hero hero hero" "door chart mini" "people chart mini" "food today today" "school school school"; }
+  .mini { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .plot { height: 280px; }
+  .door { flex-direction: column; align-items: flex-start; padding: 22px; }
+  .door .bat { margin-left: 0; }
+  .hero { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+  .hero .wx { text-align: right; }
+}
+/* Phone: the tabs move to the bottom, within reach of a thumb */
+:host([narrow]) { --k-nav: 68px; --k-nav-safe: env(safe-area-inset-bottom, 0px); }
+:host([narrow]) .tabs { position: fixed; left: 8px; right: 8px; bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 4;
+  margin: 0; padding: 4px; gap: 0; border-radius: 22px;
+  background: linear-gradient(160deg, var(--k-glass-hi), transparent 60%), color-mix(in srgb, var(--k-bg) 78%, transparent); }
+:host([narrow]) .tabs button { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0;
+  border-radius: 18px; font-size: 12px; letter-spacing: -0.02em; }
+:host([narrow]) .tabs button[aria-pressed="true"] { color: var(--k-heat); }
+@media (max-width: 420px) { .wx { gap: 12px; } }
+`;
+
+const ICON = {
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+  door: '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12" r="1"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  today: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9h12v-9"/>',
+  power: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+  heating: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v8"/>',
+  car: '<path d="M4 16v-3l2-5a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 5v3z"/><path d="M4 13h16"/><circle cx="7.5" cy="17" r="1.6"/><circle cx="16.5" cy="17" r="1.6"/>',
+  food: '<path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9"/><path d="M17 21v-7h-2V7c0-2 1-4 2-4z"/>',
+  games: '<circle cx="12" cy="12" r="9"/><path d="m12 8 3.8 2.8-1.4 4.4H9.6l-1.4-4.4zM12 8V3.2M15.8 10.8l4.6-1.5M14.4 15.2l2.8 3.9M9.6 15.2l-2.8 3.9M8.2 10.8 3.6 9.3"/>',
+};
+const svg = (name, color = "currentColor", size = 24) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = (n) => String(n).padStart(2, "0");
+const hhmm = (h) => `${pad(Math.floor(h) % 24)}:${pad(Math.round((h % 1) * 60) % 60)}`;
+const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const hourOf = (d) => (d - dayStart()) / 3600000;
+const TABS = { today: "Today", power: "Power", heating: "Heating", car: "Car", food: "Food", games: "Games" };
+const REPLY = { yes: ["Going", "ok"], no: ["Not going", ""], maybe: ["Maybe", "warn-t"], no_response: ["Needs reply", "warn-t"] };
+const BAD = new Set(["unavailable", "unknown", "", undefined, null]);
+
+class KotiPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    if (!HOME_CSS) { waiting.add(this); wait(this); }
+    this._cfg = {};
+    this._tab = "today";
+    this._sig = "";
+    this._runs = [];
+    this._school = null;
+    this._loaded = { hist: 0, cal: 0, games: 0, agenda: 0 };
+    this._agenda = null; // { day, lists, failed }, once read
+    this._games = [];
+    this._slots = {};   // tab -> its page, kept once opened
+    this._scrollY = {};
+    this._embeds = {};
+    this._panels = null;
+    this._armed = 0;
+    this._heatArmed = 0;
+  }
+
+  set panel(p) { this._cfg = (p && p.config) || {}; this._sig = ""; this._render(); }
+  set narrow(n) {
+    this._narrow = !!n;
+    this.toggleAttribute("narrow", this._narrow);
+    Object.values(this._embeds).forEach((el) => { if (el && el.tagName) el.narrow = this._narrow; });
+  }
+  set hass(h) {
+    this._hass = h;
+    this.toggleAttribute("dark", !!(h && h.themes && h.themes.darkMode));
+    Object.values(this._embeds).forEach((el) => { if (el && el.tagName) el.hass = h; });
+    if (this._power && this._tab === "power") this._power.view.update();
+    if (!HOME_CSS) return;  // set again when the look has loaded
+    this._render();
+    this._load();
+  }
+
+  connectedCallback() {
+    this._tick = setInterval(() => { this._sig = ""; this._render(); }, 60000);
+  }
+  disconnectedCallback() {
+    clearInterval(this._tick);
+    clearInterval(this._foodTimer);
+    // Home Assistant may show this page again later; the Food page is then opened afresh
+    if (this._slots.food) this._slots.food.replaceChildren();
+    this._food = null;
+    if (this._tab === "food") this._tab = "today";
+    if (this._ro) this._ro.disconnect();
+    if (this._power) { this._power.view.destroy(); this._power.box.remove(); this._power = null; }
+    if (this._tab === "power") this._tab = "today";
+  }
+
+  /* ---------- reading states ---------- */
+  _st(id) { return id && this._hass ? this._hass.states[id] : undefined; }
+  _val(id) { const s = this._st(id); return s && !BAD.has(s.state) ? s.state : null; }
+  _num(id) { const v = parseFloat(this._val(id)); return Number.isFinite(v) ? v : null; }
+  _unit(id) { const s = this._st(id); return (s && s.attributes.unit_of_measurement) || ""; }
+  _fmt(v, d = 1) { return v === null ? "–" : v.toLocaleString(this._lang(), { maximumFractionDigits: d, minimumFractionDigits: d }); }
+  _lang() { return (this._hass && this._hass.locale && this._hass.locale.language) || "en"; }
+
+  _ids() {
+    const c = this._cfg;
+    const ids = ["lock", "front_door", "back_door", "lock_battery", "outdoor", "indoor", "price", "price_average",
+      "price_paid", "price_month", "energy_month", "cost_last_month", "car_battery", "car_fuel", "car_range", "car_cost",
+      "heater", "heater_status"].map((k) => c[k]).filter(Boolean);
+    (c.people || []).forEach((p) => ids.push(p));
+    (c.school || []).forEach((k) => ids.push(k.summary, k.schedule));
+    ["dinner", "sous_vide", "sv_water", "sv_core", "sv_progress", "sv_remaining"].forEach((k) => c[k] && ids.push(c[k]));
+    return ids;
+  }
+
+  _prices() {
+    const s = this._st(this._cfg.price);
+    if (!s) return [];
+    let a = s.attributes.today || s.attributes.raw_today || [];
+    if (!Array.isArray(a)) return [];
+    a = a.map((x) => (typeof x === "object" && x ? parseFloat(x.value ?? x.price) : parseFloat(x)));
+    return a.every(Number.isFinite) ? a : [];
+  }
+
+  /* Whether another app's page is there to show. Home Assistant lists its pages in hass.panels. */
+  _hasPanel(tab) { const path = (this._cfg.tabs || {})[tab], all = this._hass && this._hass.panels; return !!(path && all && all[path]); }
+
+  /* ---------- loading history and calendars ---------- */
+  async _load() {
+    const h = this._hass;
+    if (!h || this._tab !== "today") return;
+    const now = Date.now();
+    if (this._cfg.heater && now - this._loaded.hist > 300000) {
+      this._loaded.hist = now;
+      try {
+        const res = await h.callWS({
+          type: "history/history_during_period", start_time: dayStart().toISOString(),
+          end_time: new Date().toISOString(), entity_ids: [this._cfg.heater],
+          minimal_response: true, no_attributes: true, significant_changes_only: false,
+        });
+        const rows = res[this._cfg.heater] || [];
+        const runs = [];
+        let on = null;
+        rows.forEach((r) => {
+          const state = r.s ?? r.state;
+          const t = r.lu !== undefined ? new Date(r.lu * 1000) : new Date(r.last_updated || r.last_changed);
+          if (state === "on" && on === null) on = Math.max(0, hourOf(t));
+          if (state !== "on" && on !== null) { runs.push([on, hourOf(t)]); on = null; }
+        });
+        if (on !== null) runs.push([on, hourOf(new Date())]);
+        this._runs = runs;
+        this._sig = ""; this._render();
+      } catch (e) { this._runs = []; }
+    }
+    if (this._hasPanel("games") && now - this._loaded.games > 900000) {
+      this._loaded.games = now;
+      h.callWS({ type: "maiklubi_mcp/schedule" }).then((r) => {
+        this._games = Array.isArray(r && r.events) ? r.events : [];
+        this._sig = ""; this._render();
+      }).catch(() => { this._loaded.games = Date.now() - 840000; /* myclub not ready: ask again in a minute */ });
+    }
+    if ((this._cfg.calendars || []).length && (now - this._loaded.agenda > 900000 || (this._agenda && this._agenda.day !== dayStart().getTime()))) {
+      this._loaded.agenda = now;
+      this._loadAgenda();
+    }
+    if ((this._cfg.school || []).length && now - this._loaded.cal > 1800000) {
+      this._loaded.cal = now;
+      const start = dayStart(), end = new Date(start.getTime() + 86400000);
+      const spans = [];
+      await Promise.all(this._cfg.school.map(async (k) => {
+        try {
+          const ev = await h.callApi("GET", `calendars/${k.calendar}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+          ev.forEach((e) => {
+            const a = e.start && e.start.dateTime, b = e.end && e.end.dateTime;
+            if (a && b) spans.push([hourOf(new Date(a)), hourOf(new Date(b))]);
+          });
+        } catch (e) { /* calendar missing: no school bar */ }
+      }));
+      this._school = spans.length ? [Math.min(...spans.map((s) => s[0])), Math.max(...spans.map((s) => s[1]))] : null;
+      this._sig = ""; this._render();
+    }
+  }
+
+  async _loadAgenda() {
+    const start = dayStart(), end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+    const span = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
+    const before = this._agenda && this._agenda.day === start.getTime() ? this._agenda.lists : [];
+    let failed = 0;
+    const lists = await Promise.all(this._cfg.calendars.map(async (id, i) => {
+      try {
+        const events = await this._hass.callApi("GET", `calendars/${id}?${span}`);
+        return Array.isArray(events) ? events : [];
+      } catch (e) { failed++; return before[i] || []; }
+    }));
+    this._agenda = { day: start.getTime(), lists, failed };
+    if (failed) this._loaded.agenda = Date.now() - 840000; // ask again in a minute
+    this._sig = ""; this._render();
+  }
+
+  /* ---------- actions (the only services this page calls) ---------- */
+  async _call(domain, service, entity) {
+    try {
+      await this._hass.callService(domain, service, { entity_id: entity });
+    } catch (err) {
+      if (domain !== "switch") this._pending = null;
+      this._say(`That did not work: ${(err && err.message) || err}`);
+      this._sig = ""; this._render();
+    }
+  }
+
+  _say(text) {
+    const t = this.shadowRoot.getElementById("toast");
+    if (!t) return;
+    t.textContent = text;
+    t.classList.remove("hide");
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => t.classList.add("hide"), 6000);
+  }
+
+  /* Wait for the lock to report the change; say so when it does not within a minute. */
+  _expect(want, label, from) {
+    const pending = this._pending = { want, label, since: Date.now(), from };
+    setTimeout(() => {
+      if (this._pending === pending) {
+        this._pending = null;
+        if (this._val(this._cfg.lock) !== want) this._say(`The lock did not answer. Check the door.`);
+      }
+      this._sig = ""; this._render();
+    }, 60000);
+  }
+
+  _doorTap() {
+    const lock = this._cfg.lock;
+    if (!lock) return;
+    const st = this._val(lock);
+    if (this._pending || st === "locking" || st === "unlocking") return;
+    if (st === "locked") {
+      if (Date.now() - this._armed < 4000) {
+        this._armed = 0;
+        if (this._cfg.unlock_script) this._call("script", "turn_on", this._cfg.unlock_script);
+        else this._call("lock", "unlock", lock);
+        this._expect("unlocked", "Unlocking…", st);
+      } else {
+        this._armed = Date.now();
+        setTimeout(() => { this._sig = ""; this._render(); }, 4100);
+      }
+    } else if (st === "unlocked" || st === "open") {
+      // A re-lock script also cancels the timed-unlock window; a plain lock would be undone
+      // by an automation that keeps the door open while that timer runs.
+      if (this._cfg.relock_script) this._call("script", "turn_on", this._cfg.relock_script);
+      else this._call("lock", "lock", lock);
+      this._expect("locked", "Locking…", st);
+    }
+    this._sig = ""; this._render();
+  }
+
+  _heaterTap() {
+    const sw = this._cfg.heater;
+    if (!sw) return;
+    // Starting burns fuel, so it takes a second tap, like the door. Stopping does not.
+    if (this._val(sw) !== "on" && Date.now() - this._heatArmed >= 4000) {
+      this._heatArmed = Date.now();
+      setTimeout(() => { this._sig = ""; this._render(); }, 4100);
+    } else {
+      this._heatArmed = 0;
+      this._call("switch", this._val(sw) === "on" ? "turn_off" : "turn_on", sw);
+    }
+    this._sig = ""; this._render();
+  }
+
+  _moreInfo(entityId) {
+    if (!entityId) return;
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  /* ---------- tabs showing the other apps' own pages ---------- */
+  async _showTab(tab, link = "") {
+    this._scrollY[this._tab] = window.scrollY;
+    this._tab = tab;
+    this._sig = "";
+    this._render();
+    const settle = () => { if (this._tab === tab) window.scrollTo(0, this._scrollY[tab] || 0); };
+    settle();
+    if (tab === "today") { this._load(); return; }
+    // Each page has its own box that stays put, so going back to it finds it as it was, and a
+    // page that loads slowly can only ever appear in its own box.
+    const host = this._slots[tab];
+    if (tab === "power") await this._showPower(host);
+    else if (tab === "food") await this._showFood(host, link);
+    else await this._showApp(host, tab);
+    settle();
+  }
+
+  async _showApp(host, tab) {
+    if (this._embeds[tab] || this._opening === tab) return;
+    this._opening = tab;
+    const path = (this._cfg.tabs || {})[tab];
+    try {
+      const panels = await this._hass.callWS({ type: "get_panels" });
+      const p = panels[path];
+      const custom = p && p.config && p.config._panel_custom;
+      if (!custom || !custom.module_url || !custom.name) throw new Error("missing");
+      await import(custom.module_url);
+      await customElements.whenDefined(custom.name);
+      const el = document.createElement(custom.name);
+      el.toggleAttribute("embedded", true);
+      el.narrow = this._narrow;
+      el.route = { prefix: `/${path}`, path: "" };
+      el.panel = p;
+      el.hass = this._hass;
+      this._embeds[tab] = el;
+      host.replaceChildren(el);
+    } catch (e) {
+      const app = { heating: "Thermo (house heating)", car: "Eberspächer (Optima)", games: "maiklubi (myclub)" }[tab];
+      host.innerHTML = `<div class="empty"><b>Not available</b>This tab shows the ${esc(app)} page. Check that it is installed and set up, then open the tab again.</div>`;
+    } finally {
+      if (this._opening === tab) this._opening = null;
+    }
+  }
+
+  /* The Power tab is drawn here, by power-view.js (read-only: history, statistics and the
+   * two integrations' quarter-hour readings). Loaded with the panel's own ?v= suffix so a
+   * new version reaches phones. */
+  async _showPower(host) {
+    try {
+      if (!this._powerMod) this._powerMod = await import(new URL("./power-view.js" + new URL(import.meta.url).search, import.meta.url));
+      if (!this._power) {
+        const box = document.createElement("div");
+        this._power = { box, view: this._powerMod.createPowerView(box, () => ({ hass: this._hass, cfg: this._cfg })) };
+      }
+      host.replaceChildren(this._power.box);
+      this._power.view.update();
+    } catch (e) {
+      host.innerHTML = `<div class="empty"><b>Power tab unavailable</b>The page could not load. Reload the app.</div>`;
+    }
+  }
+
+  /* The Food tab: the chosen app's own page (Ruoka's Recipes), the way Home Assistant opens
+   * an app's page: ask the Supervisor for an ingress session and the app's ingress address,
+   * then show that address. Only admins may do this, as for any app page. */
+  /* link is "#recipe=<id>" or "#plans": the Recipes page opens that view, also when it is
+   * already loaded, since only the address's hash changes */
+  async _showFood(host, link = "") {
+    const slug = this._cfg.food_app;
+    if (this._food && this._food.isConnected) {
+      if (link) this._food.src = this._foodBase + link;
+      return;
+    }
+    if (this._foodOpening) return;
+    this._foodOpening = true;
+    host.replaceChildren();
+    try {
+      const sup = (endpoint, method = "get", data) =>
+        this._hass.callWS({ type: "supervisor/api", endpoint, method, ...(data ? { data } : {}) });
+      const info = await sup(`/addons/${slug}/info`);
+      if (!info || !info.ingress || typeof info.ingress_url !== "string" || !info.ingress_url.startsWith("/api/hassio_ingress/")) throw new Error("no ingress");
+      let session = (await sup("/ingress/session", "post")).session;
+      const setCookie = (sess) => {
+        document.cookie = `ingress_session=${sess};path=/api/hassio_ingress/;SameSite=Strict${location.protocol === "https:" ? ";Secure" : ""}`;
+      };
+      setCookie(session);
+      clearInterval(this._foodTimer);
+      this._foodTimer = setInterval(async () => {
+        try { await sup("/ingress/validate_session", "post", { session }); }
+        catch (e) { try { session = (await sup("/ingress/session", "post")).session; setCookie(session); } catch (_) { /* tab shows HA's own error */ } }
+      }, 60000);
+      const frame = document.createElement("iframe");
+      frame.className = "frame";
+      frame.title = "Recipes";
+      this._foodBase = info.ingress_url;
+      frame.src = info.ingress_url + link;
+      this._food = frame;
+      host.append(frame);
+    } catch (e) {
+      host.innerHTML = `<div class="empty"><b>Food is not available here</b>The Food tab needs an admin login and the Recipes app (${esc(slug)}) running.</div>`;
+    } finally { this._foodOpening = false; }
+  }
+
+  /* ---------- drawing ---------- */
+  _render() {
+    if (!this._hass || !HOME_CSS) return;
+    const root = this.shadowRoot;
+    if (!root.getElementById("today")) {
+      root.innerHTML = `<style>${HOME_CSS}${CSS}</style>
+        <div class="bar">
+          <button class="menu" id="menu" aria-label="Open sidebar">${svg("menu", "currentColor", 22)}</button>
+          <div class="brand">Koti</div>
+          <nav class="tabs" aria-label="Pages">${Object.entries(TABS).map(([key, label]) => `<button data-tab="${key}">${svg(key, "currentColor", 20)}<span>${label}</span></button>`).join("")}</nav>
+        </div>
+        <div id="today"></div>
+        ${Object.keys(TABS).filter((key) => key !== "today").map((key) => `<div class="embed" data-slot="${key}"></div>`).join("")}
+        <div id="toast" class="k-toast hide" role="status"></div>`;
+      root.querySelectorAll("[data-slot]").forEach((box) => { this._slots[box.dataset.slot] = box; });
+      root.getElementById("menu").addEventListener("click", () =>
+        this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })));
+      root.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => this._showTab(b.dataset.tab)));
+      root.getElementById("today").addEventListener("click", (ev) => this._click(ev));
+    }
+    root.querySelectorAll(".tabs button").forEach((b) => {
+      const tab = b.dataset.tab;
+      b.setAttribute("aria-pressed", String(tab === this._tab));
+      b.classList.toggle("hide", (tab === "food" && !this._cfg.food_app) || (tab === "games" && !this._hasPanel("games")));
+    });
+    root.getElementById("today").classList.toggle("hide", this._tab !== "today");
+    Object.entries(this._slots).forEach(([tab, box]) => box.classList.toggle("hide", tab !== this._tab));
+    if (this._tab !== "today") return;
+
+    const sig = JSON.stringify([this._ids().map((id) => { const s = this._st(id); return s ? [s.state, s.attributes.entity_picture, s.attributes.days ? JSON.stringify(s.attributes.days) : 0] : null; }),
+      this._prices().length, this._runs, this._school, this._armed > 0, this._heatArmed > 0, !!this._pending, this._games.length, this._agenda && this._agenda.day, this._lang()]);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    root.getElementById("today").innerHTML = this._todayHtml();
+    this._watchPlot();
+  }
+
+  _click(ev) {
+    const t = ev.target.closest("[data-do]");
+    if (!t) return;
+    const what = t.dataset.do;
+    if (what === "door") this._doorTap();
+    else if (what === "heater") this._heaterTap();
+    else if (what === "info") this._moreInfo(t.dataset.entity);
+    else if (what === "tab") this._showTab(t.dataset.tab);
+    else if (what === "dish") {
+      if (this._cfg.food_app) this._showTab("food", t.dataset.recipe ? `#recipe=${encodeURIComponent(t.dataset.recipe)}` : "#plans");
+      else this._moreInfo(this._cfg.dinner);
+    }
+  }
+
+  _todayHtml() {
+    const c = this._cfg, lang = this._lang();
+    const now = new Date();
+    const date = now.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" });
+
+    // Door
+    const lockSt = this._val(c.lock);
+    const pend = this._pending;
+    if (pend && lockSt === pend.want) this._pending = null;
+    const waiting = this._pending && !["locking", "unlocking", "jammed"].includes(lockSt) ? this._pending.label : "";
+    const armed = Date.now() - this._armed < 4000;
+    const door = doorState({ hasLock: !!c.lock, lock: lockSt, waiting, armed,
+      front: sensorState(c.front_door, this._st(c.front_door)), back: sensorState(c.back_door, this._st(c.back_door)) });
+    const bat = this._num(c.lock_battery);
+    // Price
+    const prices = this._prices();
+    const step = prices.length ? 24 / prices.length : 1;
+    const nowH = hourOf(now);
+    const priceNow = prices.length ? prices[Math.min(prices.length - 1, Math.floor(nowH / step))] : this._num(c.price);
+    const avg = this._num(c.price_average) ?? (prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : null);
+    const cheapNow = priceNow !== null && avg !== null && priceNow < avg;
+    let cheapUntil = null, cheapFrom = null;
+    if (prices.length && avg !== null) {
+      let i = Math.floor(nowH / step);
+      if (cheapNow) { while (i < prices.length && prices[i] < avg) i++; cheapUntil = i * step; }
+      else { while (i < prices.length && prices[i] >= avg) i++; if (i < prices.length) cheapFrom = i * step; }
+    }
+
+    const h1 = [door.headline];
+    if (cheapNow && cheapUntil !== null) h1.push(cheapUntil >= 24 ? "Power is cheap all evening." : `Power is cheap until ${hhmm(cheapUntil)}.`);
+    else if (priceNow !== null && avg !== null && priceNow > avg * 1.3) h1.push("Power is pricey now.");
+
+    const out = this._num(c.outdoor), inn = this._num(c.indoor);
+    const wx = [out !== null ? `<div class="tap" data-do="info" data-entity="${esc(c.outdoor)}"><b>${this._fmt(out)}°</b><span>outside</span></div>` : "",
+      inn !== null ? `<div class="tap" data-do="info" data-entity="${esc(c.indoor)}"><b>${this._fmt(inn)}°</b><span>inside</span></div>` : ""].join("");
+
+    // Car
+    const batt = this._num(c.car_battery), fuel = this._num(c.car_fuel), range = this._num(c.car_range), cost = this._num(c.car_cost);
+    const heaterOn = this._val(c.heater) === "on";
+    const hs = (this._val(c.heater_status) || "").toUpperCase();
+    const heaterBusy = hs === "ACTIVATION_REQUESTED" ? "Starting…" : hs === "DEACTIVATION_REQUESTED" ? "Stopping…" : "";
+    const carLine = [range !== null ? `${this._fmt(range, 0)} km electric` : "", fuel !== null ? `fuel ${this._fmt(fuel, 0)}%` : "",
+      cost !== null ? `€${this._fmt(cost, 2)} this month` : ""].filter(Boolean).join(" · ");
+    const car = (c.car_battery || c.heater) ? `
+      <div class="card stat">
+        <span class="sub">Car</span>
+        <div style="display:flex;gap:12px;align-items:center">
+          ${batt !== null ? `<div class="ring" style="background:conic-gradient(var(--k-blue) 0 ${batt}%, var(--k-soft) ${batt}% 100%)"><div>${this._fmt(batt, 0)}%</div></div>` : ""}
+          <div class="line">${esc(carLine) || "No reading"}</div>
+        </div>
+        ${c.heater ? `<button class="act ${heaterOn ? "stop" : "heat"}" data-do="heater">${heaterBusy || (heaterOn ? "Stop heating" : Date.now() - this._heatArmed < 4000 ? "Tap again to start" : "Heat car now")}</button>` : ""}
+      </div>` : "";
+
+    // Power
+    const paid = this._num(c.price_paid), unit = this._unit(c.price_paid) || this._unit(c.price) || "c/kWh";
+    const monthEnergy = this._num(c.price_month);
+    const charges = typeof c.kwh_charges === "number" ? c.kwh_charges : null;
+    const monthLine = monthEnergy === null ? "" : charges !== null
+      ? `Month average ${this._fmt(monthEnergy + charges, 1)} c`
+      : `Month average ${this._fmt(monthEnergy, 2)} c energy`;
+    const month = this._num(c.energy_month), last = this._num(c.cost_last_month);
+    const power = (c.price || c.price_paid) ? `
+      <div class="card stat tap" data-do="tab" data-tab="power">
+        <span class="sub">${paid !== null ? "A kWh now, all-in" : "Spot price now"}</span>
+        <div class="big">${this._fmt(paid ?? priceNow, 1)}<span style="font-size:15px;font-weight:500"> ${esc(unit)}</span></div>
+        ${monthLine ? `<div class="line" style="color:var(--k-ink)">${esc(monthLine)}</div>` : ""}
+        <div class="line">${[paid !== null && priceNow !== null ? `spot ${this._fmt(priceNow, 2)}` : "", month !== null ? `${this._fmt(month, 0)} kWh this month` : "", last !== null ? `last month €${this._fmt(last, 0)}` : ""].filter(Boolean).join(" · ")}</div>
+        ${prices.length && avg !== null ? `<div class="act soft" style="display:grid;place-items:center">${cheapNow ? (cheapUntil >= 24 ? "Cheap for the rest of today" : `Cheap until ${hhmm(cheapUntil)}`) : (cheapFrom !== null ? `Cheaper from ${hhmm(cheapFrom)}` : "No cheaper hours left today")}</div>` : ""}
+      </div>` : "";
+
+    // School
+    const kids = (c.school || []).map((k) => {
+      const s = this._st(k.summary);
+      const name = s ? String(s.attributes.friendly_name || "").replace(/^Wilma\s+/i, "").split(" ")[0] : "";
+      const count = parseInt(this._val(k.summary), 10);
+      const lesson = (this._val(k.schedule) || "").replace(/^\S+\s+/, "");
+      const status = Number.isFinite(count) ? (count === 0 ? `<span class="st ok">Clear</span>` : `<span class="st warn-t">${count} to check</span>`) : "";
+      return `<button class="kid" data-do="info" data-entity="${esc(k.summary)}"><span class="av">${esc(name.slice(0, 1) || "?")}</span>
+        <span style="min-width:0"><span class="n" style="display:block">${esc(name || k.summary)}</span><span class="l" style="display:block">${esc(lesson || "No lessons listed")}</span></span>${status}</button>`;
+    }).join("");
+
+    // Dinner (Ruoka's dinner menu sensor)
+    const dm = this._st(c.dinner);
+    const menu = dm && Array.isArray(dm.attributes.days) ? dm.attributes.days : [];
+    const tonight = menu.length ? menu[0].dish : this._val(c.dinner);
+    const nextDays = menu.slice(1, 4).filter((d) => d && d.label);
+    // Each dish opens its saved recipe in the Food tab, or the meal plans when it has none
+    const dishTap = (day) => `data-do="dish" data-recipe="${esc((day && day.recipe) || "")}"`;
+    const food = c.dinner ? `<div class="card food">
+        <button class="dishbtn" ${dishTap(menu[0])}>
+          <span class="sub">Dinner tonight${menu[0] && menu[0].recipe && c.food_app ? " · tap for the recipe" : ""}</span>
+          <span class="dish">${esc(tonight || "Nothing planned")}</span>
+        </button>
+        ${nextDays.length ? `<span class="days">${nextDays.map((d) => `<button class="day" ${dishTap(d)}><span>${esc(d.label)}</span><span>${esc(d.dish || "–")}</span></button>`).join("")}</span>` : ""}
+      </div>` : "";
+
+    // Each child's next practice and next game, from myclub
+    const upcoming = nextEvents(this._games, now);
+    const heads = ["game", "practice"].filter((kind) => upcoming.some((e) => e.kind === kind)).map((kind) => `${kind}s`).join(" and ");
+    const games = upcoming.length ? `<div class="card games"><span class="sub">Next ${heads}</span>${upcoming.map((g) => {
+      const [reply, tone] = REPLY[g.reply] || ["", ""];
+      return `<button class="game" data-do="tab" data-tab="games"><span class="av">${esc(String(g.member || "?").slice(0, 1))}</span>
+        <span class="g"><b>${esc(String(g.member || "").split(" ")[0])} · ${esc(gameDay(g.start, now, lang))}</b><span>${esc([g.name, g.venue].filter(Boolean).join(" · "))}</span></span>
+        <span class="tag"><i class="${g.kind === "game" ? "match" : "training"}">${g.kind === "game" ? "Game" : "Practice"}</i><span class="${tone}">${esc(reply)}</span></span></button>`;
+    }).join("")}</div>` : "";
+
+    // Today's calendar: everything but the kids' games and practices
+    let agenda = "";
+    if ((c.calendars || []).length) {
+      const read = this._agenda && this._agenda.day === dayStart().getTime() ? this._agenda : null;
+      const events = read ? todayEvents(read.lists, now) : [];
+      const missing = read && read.failed ? (read.failed === c.calendars.length ? "Your calendars could not be read." : "One or more calendars could not be read.") : "";
+      agenda = `<div class="card agenda"><span class="sub">Today's calendar</span>
+        ${events.length ? `<ul>${events.map((e) => `<li class="${e.done ? "done" : ""}"><span class="when">${esc(e.time)}</span><span><b>${esc(e.title)}</b>${e.where ? `<span class="where">${esc(e.where)}</span>` : ""}</span></li>`).join("")}</ul>` : ""}
+        ${!read ? `<span class="note">Loading…</span>` : missing ? `<span class="note">${missing}</span>` : events.length ? "" : `<span class="note">Nothing today</span>`}
+      </div>`;
+    }
+
+    // Sous vide (shown only while the cooker runs; Ruoka controls it)
+    let sv = "";
+    if (c.sous_vide && this._val(c.sous_vide) === "on") {
+      const water = this._num(c.sv_water), core = this._num(c.sv_core), prog = this._num(c.sv_progress);
+      const left = this._val(c.sv_remaining);
+      const leftUnit = this._unit(c.sv_remaining);
+      const pct = prog === null ? null : Math.max(0, Math.min(100, prog));
+      sv = `<button class="card stat sv" ${c.food_app ? `data-do="tab" data-tab="food"` : `data-do="info" data-entity="${esc(c.sous_vide)}"`}>
+        <span class="sub">Sous vide cooking</span>
+        <div class="big">${core !== null ? `${this._fmt(core)}°` : "–"}<span style="font-size:15px;font-weight:500"> core</span></div>
+        <div class="line">${[water !== null ? `water ${this._fmt(water)}°` : "", left !== null ? `${esc(left)}${leftUnit ? " " + esc(leftUnit) : ""} left` : ""].filter(Boolean).join(" · ")}</div>
+        ${pct !== null ? `<div class="meter" role="img" aria-label="Pasteurisation ${this._fmt(pct, 0)}%"><div style="width:${pct}%"></div></div><div class="line">${pct >= 100 ? "Pasteurised" : `Pasteurising ${this._fmt(pct, 0)}%`}</div>` : ""}
+      </button>`;
+    }
+
+    // People
+    const people = (c.people || []).map((p) => {
+      const s = this._st(p);
+      if (!s) return "";
+      const where = s.state === "home" ? "Home" : s.state === "not_home" ? "Away" : s.state;
+      const name = s.attributes.friendly_name || p;
+      const pic = s.attributes.entity_picture ? `<img src="${esc(s.attributes.entity_picture)}" alt="">` : `<span class="av">${esc(String(name).slice(0, 1))}</span>`;
+      return `<button class="person" data-do="info" data-entity="${esc(p)}">${pic}<span>${esc(name)}</span><span class="w">${esc(where)}</span></button>`;
+    }).join("");
+
+    const legend = [
+      this._runs.length ? `<span><i style="background:var(--k-heat)"></i>Car heater ${this._runs.map((r) => hhmm(r[0])).join(", ")}</span>` : "",
+      this._school ? `<span><i style="background:var(--k-school)"></i>School ${hhmm(this._school[0])}–${hhmm(this._school[1])}</span>` : "",
+      c.lock_time && c.lock ? `<span><i style="background:var(--k-green)"></i>Auto-lock ${esc(c.lock_time)}</span>` : "",
+      avg !== null ? `<span><i style="background:var(--k-cheap);outline:1px solid var(--k-line)"></i>Below average price</span>` : "",
+    ].join("");
+
+    return `<div class="page${agenda ? games ? "" : " no-games" : " no-today"}">
+      <div class="hero"><div><div class="date">${esc(date)} · ${hhmm(nowH)}</div><h1>${esc(h1.join(" "))}</h1></div><div class="wx">${wx}</div></div>
+      ${c.lock || c.front_door || c.back_door ? `<button class="door ${door.cls}" data-do="door" aria-label="${esc([door.title, ...door.parts].join(", "))}">
+        <span class="ic">${svg(door.icon, "#fff", 26)}</span>
+        <span><span class="t" style="display:block">${esc(door.title)}</span><span class="s" style="display:block">${esc(door.parts.join(" · "))}</span></span>
+        ${bat !== null ? `<span class="bat">Battery ${this._fmt(bat, 0)}%</span>` : ""}</button>` : ""}
+      ${agenda}
+      <div class="card chart">
+        <div class="row"><span class="h">Today at home</span><span class="sub">${prices.length ? `Spot ${esc(this._unit(c.price) || "c/kWh")}${avg !== null ? ` · average ${this._fmt(avg, 2)}` : ""}` : "No price data"}</span></div>
+        <div class="plot" id="plot"></div>
+        <div class="legend">${legend}</div>
+      </div>
+      <div class="mini">${car}${power}${sv}</div>
+      ${games}
+      ${food}
+      ${kids ? `<div class="card school"><span class="h">School</span><div class="kids">${kids}</div></div>` : ""}
+      ${people ? `<div class="card people"><span class="sub">Who's home</span>${people}</div>` : ""}
+    </div>`;
+  }
+
+  _watchPlot() {
+    const host = this.shadowRoot.getElementById("plot");
+    if (!host) return;
+    if (this._ro) this._ro.disconnect();
+    this._ro = new ResizeObserver(() => this._drawPlot());
+    this._ro.observe(host);
+    this._drawPlot();
+  }
+
+  _drawPlot() {
+    const host = this.shadowRoot.getElementById("plot");
+    if (!host) return;
+    const W = host.clientWidth, H = host.clientHeight;
+    if (!W || !H) return;
+    const c = this._cfg, prices = this._prices();
+    const lane = 12, bottom = 20, lanes = 2;
+    const plotH = H - bottom - lanes * lane - 10;
+    const X = (h) => (Math.max(0, Math.min(24, h)) / 24) * W;
+    const nowH = hourOf(new Date());
+    let body = "";
+    if (prices.length) {
+      const step = 24 / prices.length;
+      const lo = Math.min(...prices), hi = Math.max(...prices);
+      const span = Math.max(0.5, hi - lo);
+      const Y = (v) => 14 + (1 - (v - lo) / span) * (plotH - 24);
+      const avg = this._num(c.price_average) ?? prices.reduce((a, b) => a + b, 0) / prices.length;
+      prices.forEach((v, i) => {
+        if (v < avg) body += `<rect x="${X(i * step).toFixed(1)}" y="0" width="${(X(step) + 0.6).toFixed(1)}" height="${plotH}" fill="var(--k-cheap)"/>`;
+      });
+      const ay = Y(avg);
+      if (ay > 0 && ay < plotH) body += `<line x1="0" y1="${ay}" x2="${W}" y2="${ay}" stroke="var(--k-muted)" stroke-opacity=".5" stroke-dasharray="3 4"/>`;
+      let d = "";
+      prices.forEach((v, i) => { d += `${i ? "L" : "M"}${X(i * step).toFixed(1)} ${Y(v).toFixed(1)}L${X((i + 1) * step).toFixed(1)} ${Y(v).toFixed(1)}`; });
+      body += `<path d="${d}L${W} ${plotH}L0 ${plotH}Z" fill="var(--k-price)" fill-opacity=".14"/>`;
+      body += `<path d="${d}" fill="none" stroke="var(--k-price)" stroke-width="2.5" stroke-linejoin="round"/>`;
+      const iNow = Math.min(prices.length - 1, Math.floor(nowH / step));
+      const nx = X(nowH), ny = Y(prices[iNow]);
+      body += `<line x1="${nx}" y1="0" x2="${nx}" y2="${plotH + lanes * lane + 6}" stroke="var(--k-ink)" stroke-width="1.5"/>`;
+      body += `<circle cx="${nx}" cy="${ny}" r="5" fill="var(--k-ink)"/>`;
+      const label = `${this._fmt(prices[iNow], 2)} now`;
+      const lx = nx > W - 90 ? nx - 8 : nx + 8;
+      body += `<text x="${lx}" y="${Math.max(14, ny - 10)}" fill="var(--k-ink)" font-weight="600" text-anchor="${nx > W - 90 ? "end" : "start"}">${esc(label)}</text>`;
+      const iMax = prices.indexOf(hi);
+      const px = X((iMax + 0.5) * step);
+      if (Math.abs(px - nx) > 80) body += `<text x="${Math.min(W - 4, Math.max(4, px))}" y="10" fill="var(--k-price)" text-anchor="middle">${esc(this._fmt(hi, 2))} peak</text>`;
+    }
+    const y1 = plotH + 6, y2 = y1 + lane;
+    this._runs.forEach((r) => {
+      body += `<rect x="${X(r[0])}" y="${y1}" width="${Math.max(4, X(r[1]) - X(r[0]))}" height="7" rx="3.5" fill="var(--k-heat)"/>`;
+    });
+    if (this._school) body += `<rect x="${X(this._school[0])}" y="${y2}" width="${Math.max(4, X(this._school[1]) - X(this._school[0]))}" height="7" rx="3.5" fill="var(--k-school)"/>`;
+    if (c.lock && c.lock_time) {
+      const [lh, lm] = c.lock_time.split(":").map(Number);
+      body += `<circle cx="${X(lh + lm / 60)}" cy="${y1 + 3.5}" r="5" fill="var(--k-green)"/>`;
+    }
+    const ticks = W < 420 ? [0, 6, 12, 18] : [0, 3, 6, 9, 12, 15, 18, 21];
+    ticks.forEach((t) => { body += `<text x="${X(t)}" y="${H - 4}" fill="var(--k-muted)" text-anchor="${t === 0 ? "start" : "middle"}">${pad(t)}</text>`; });
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Today's electricity price with the car heater runs, school day and nightly lock">${body}</svg>`;
+  }
+}
+
+if (!customElements.get("koti-panel")) customElements.define("koti-panel", KotiPanel);

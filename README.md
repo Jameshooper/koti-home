@@ -1,0 +1,122 @@
+# Koti: home hub
+
+A Home Assistant integration that adds a **Koti** page to the sidebar: one place for the
+things you check every day. It is built the same way as the Heating (Thermo) and Optima
+(Eberspächer) pages: a front-end panel inside Home Assistant, plus a home-screen web app
+for the phone.
+
+![icon](custom_components/koti/brand/icon.png)
+
+## What the page shows
+
+**Today**
+- A headline that says how things are: "Home is secure. Power is cheap until 14:15."
+- Outdoor and indoor temperature.
+- **Front door**: locked or not, back door, lock battery. Tap twice to unlock (it runs your
+  timed-unlock script if you chose one), tap once to lock. A door sensor that stops reporting
+  is shown as offline, and the page then never says the home is secure.
+- **Today at home**: a timeline of today's spot price, with the cheaper-than-average hours
+  shaded, the car heater runs, the school day and the nightly auto-lock time.
+- **Car**: battery, electric range, fuel, cost this month, and Heat car now (tap twice) / Stop heating.
+- **Power**: (tap it to open the Power tab) what you pay now, spot price, kWh this month, last month's cost, and how long
+  power stays cheap (or when it gets cheaper).
+- **School**: each child's next lesson and how many Wilma items need a look. Tap a child for
+  the details.
+- **Today's calendar**: today's entries from the calendars you choose, all-day ones first. Games and practices
+  from myclub are left out, as they have their own card. Everyone who can open Koti sees this card.
+- **Next games and practices**: each child's next practice and next game, labelled as such, from myclub
+  (needs the maiklubi app's Games page).
+- **Dinner tonight** and the next three evenings, from the Ruoka app's dinner menu.
+- **Sous vide**, only while the cooker runs: core and water temperature, time left and
+  pasteurisation progress. It is read-only; Ruoka and its automations run the cook.
+- **Who's home**.
+
+**Power** charts your electricity in 15-minute steps, one day at a time. Step between days
+with the arrows (or swipe at full zoom), pinch or scroll to zoom in to two hours, and tap a
+bar for its kWh and kW. Bars in cheaper-than-average hours are green. If you choose big
+appliances in the options (power sensors; "counts as running above" is 300 W by default), a
+lane under the chart shows a dot where each one started and a line for how long it ran, and the
+bar details say what was "on at the same time". It never says an appliance caused the usage.
+- It needs the readings from your **Helen Energy** fork (2.5.0 or newer) and/or **Tampere
+  Sähkö** (0.3.0 or newer). Each adds one read-only command to Home Assistant; Koti merges the
+  two and prefers Tampere Sähkö for the freshest hours. If neither answers, the tab says which
+  integration to update.
+- The meter reported hourly until 15 December 2026. Earlier days are drawn as flat hatched
+  bars (one value per hour). Today's newest hours are hatched and labelled "Waiting for meter
+  data", because the meter data arrives about 6 to 9 hours late.
+- To fetch older quarter-hours once, call `helen_energy.fetch_quarter_data` with `days: 60`.
+  Days before 15 December still come out hourly only.
+- Try the tab without Home Assistant: run `python3 -m http.server` in this folder and open
+  `/dev/power-demo.html` (add `?dark=1` for dark).
+
+**Food** shows Ruoka's own Recipes page (meal plans, recipes, sous vide), opened the way
+Home Assistant opens any app page. Like every app page it needs an admin login.
+
+**Heating**, **Car** and **Games** tabs show the Thermo, Eberspächer and maiklubi pages
+themselves, loaded from Home Assistant, so they keep working on their own too. If Heating or
+Car is not installed, its tab says so; Games appears only when its page exists.
+
+On a phone the tabs sit at the bottom. A page you have opened stays as you left it.
+
+The look comes from `www/home.css`. The other apps serve identical copies: change it here
+first, copy it to thermo, Eberspacher, myclub and mcp-ruoka, and update the checksum in each
+repo's tests.
+
+Light and dark follow your Home Assistant theme. On a wide screen the page uses three
+columns; on a phone it is one column with the timeline near the top.
+
+## Security
+
+The page runs inside Home Assistant's own page with your normal login. It has no server,
+port or password of its own. It is handed only the entities you choose, and the only
+actions it can take are: lock and unlock the chosen lock, run the chosen unlock script, and
+turn the chosen car heater switch on or off. The sous vide cooker is only shown. The Food
+tab asks the Supervisor for the chosen app's ingress page and nothing else.
+
+## Install
+
+Either:
+
+- **Marketplace:** add `https://github.com/Jameshooper/koti-home` as a custom repository
+  (category *Integration*), install **Koti home hub**,
+  and restart Home Assistant; or
+- **By hand:** copy `custom_components/koti` into `/config/custom_components/` and restart.
+
+Then *Settings › Devices & services › Add integration › Koti home hub* and choose what to
+show. Everything is optional. For example:
+
+| Field | Entity |
+|---|---|
+| Front door lock | `lock.front_door` |
+| Timed unlock script | `script.unlock_front_door` |
+| Front / back door sensor | `binary_sensor.front_door` / `binary_sensor.back_door` |
+| Lock battery | `sensor.front_door_lock_battery` |
+| Outdoor / indoor | `sensor.netatmo_outdoor_temperature` / `sensor.average_indoor_temperature` |
+| Spot price / monthly average | `sensor.nordpool_kwh_fi_eur_3_10_0255` / `sensor.nordpool_month_average` |
+| Price you pay now | `sensor.valtti_effective_price` |
+| Used this month / last month cost | `sensor.helen_this_month_consumption` / `sensor.helen_last_month_total` |
+| Car heater switch / status | `switch.optima_heating` / `sensor.optima_status` |
+| Car battery / fuel / range / cost | `sensor.optima_battery_level_last_known` / `sensor.optima_fuel_level_last_known` / `sensor.optima_estimated_ev_range` / `sensor.optima_monthly_cost` |
+| School | the three `sensor.wilma_*_summary` sensors |
+| Today's calendar | `calendar.family`, `calendar.birthdays` |
+| Dinner menu | `sensor.ruoka_dinner_menu` |
+| Sous vide switch / water / core | `switch.isv_100w2_0_sous_vide_running` / `sensor.isv_100w2_0_sous_vide_water_temperature` / `sensor.meater_internal` |
+| Pasteurisation progress / time left | `sensor.pasteurisation_kill_progress` / `sensor.pasteurisation_hold_remaining` |
+| Food tab app | `31ab0dc4_ruoka` |
+
+## On the phone (home-screen app)
+
+Open `https://<your-home-assistant>/koti_static/app.html` in Safari, tap **Share › Add to
+Home Screen**. The **Koti** icon then opens straight to the page.
+
+## Development
+
+```
+pip install -r requirements_test.txt
+pytest
+node --test tests/js/*.test.mjs   # the Power tab's data logic (Node 22)
+```
+
+The page is `custom_components/koti/www/koti-panel.js`, plain JavaScript with no build step;
+the Power tab is `power-view.js` (drawing) and `power-data.js` (logic).
+Bump `version` in `manifest.json` with each change so phones load the new page.

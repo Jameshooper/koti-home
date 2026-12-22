@@ -1,0 +1,103 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Koti",
+        "description": "Choose what the Today page shows. Everything is optional; leave out what you don't have. The Heating and Car tabs use your Thermo and Eberspächer pages when those are installed.",
+        "data": {
+          "lock": "Front door lock",
+          "unlock_script": "Timed unlock script (optional, used instead of a plain unlock)",
+          "relock_script": "Re-lock script (optional, used instead of a plain lock; should cancel the unlock timer)",
+          "front_door": "Front door sensor",
+          "back_door": "Back door sensor",
+          "lock_battery": "Lock battery",
+          "outdoor_sensor": "Outdoor temperature",
+          "indoor_sensor": "Indoor temperature",
+          "price_sensor": "Spot price sensor (with today's prices, such as Nord Pool)",
+          "price_average_sensor": "Monthly average spot price",
+          "price_paid_sensor": "What one more kWh costs now, all-in",
+          "price_month_sensor": "Average energy price this month (such as Helen's estimate)",
+          "kwh_charges": "Charges per kWh on top of energy (transfer, tax, add-ons)",
+          "power_devices": "Power sensors of big appliances (shown as dots on the Power tab)",
+          "power_on_watts": "Counts as running above (W)",
+          "energy_month_sensor": "Electricity used this month",
+          "cost_last_month_sensor": "Electricity cost last month",
+          "heater_switch": "Car heater switch",
+          "heater_status": "Car heater status",
+          "car_battery": "Car battery level",
+          "car_fuel": "Car fuel level",
+          "car_range": "Car electric range",
+          "car_cost_month": "Car cost this month",
+          "lock_time": "Nightly auto-lock time (HH:MM)",
+          "people": "People",
+          "school": "School (Wilma summary sensors)",
+          "calendars": "Today's calendar (everyone who can open Koti sees these; games and practices from myclub are left out)",
+          "dinner_menu": "Dinner menu sensor (Ruoka)",
+          "sous_vide_switch": "Sous vide cooker switch",
+          "sous_vide_water": "Sous vide water temperature",
+          "sous_vide_core": "Food core temperature (MEATER)",
+          "sous_vide_progress": "Pasteurisation progress",
+          "sous_vide_remaining": "Pasteurisation time left",
+          "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)"
+        }
+      }
+    },
+    "error": {
+      "bad_time": "Use a 24-hour time such as 21:00.",
+      "not_wilma": "Choose the Wilma sensors whose ids end in _summary.",
+      "bad_slug": "Use the app's slug: lower-case letters, digits and _ only."
+    },
+    "abort": {
+      "single_instance_allowed": "Koti is already set up. Use Configure to change it."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Koti",
+        "data": {
+          "lock": "Front door lock",
+          "unlock_script": "Timed unlock script (optional, used instead of a plain unlock)",
+          "relock_script": "Re-lock script (optional, used instead of a plain lock; should cancel the unlock timer)",
+          "front_door": "Front door sensor",
+          "back_door": "Back door sensor",
+          "lock_battery": "Lock battery",
+          "outdoor_sensor": "Outdoor temperature",
+          "indoor_sensor": "Indoor temperature",
+          "price_sensor": "Spot price sensor (with today's prices, such as Nord Pool)",
+          "price_average_sensor": "Monthly average spot price",
+          "price_paid_sensor": "What one more kWh costs now, all-in",
+          "price_month_sensor": "Average energy price this month (such as Helen's estimate)",
+          "kwh_charges": "Charges per kWh on top of energy (transfer, tax, add-ons)",
+          "power_devices": "Power sensors of big appliances (shown as dots on the Power tab)",
+          "power_on_watts": "Counts as running above (W)",
+          "energy_month_sensor": "Electricity used this month",
+          "cost_last_month_sensor": "Electricity cost last month",
+          "heater_switch": "Car heater switch",
+          "heater_status": "Car heater status",
+          "car_battery": "Car battery level",
+          "car_fuel": "Car fuel level",
+          "car_range": "Car electric range",
+          "car_cost_month": "Car cost this month",
+          "lock_time": "Nightly auto-lock time (HH:MM)",
+          "people": "People",
+          "school": "School (Wilma summary sensors)",
+          "calendars": "Today's calendar (everyone who can open Koti sees these; games and practices from myclub are left out)",
+          "dinner_menu": "Dinner menu sensor (Ruoka)",
+          "sous_vide_switch": "Sous vide cooker switch",
+          "sous_vide_water": "Sous vide water temperature",
+          "sous_vide_core": "Food core temperature (MEATER)",
+          "sous_vide_progress": "Pasteurisation progress",
+          "sous_vide_remaining": "Pasteurisation time left",
+          "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)",
+          "panel_enabled": "Show Koti in the sidebar"
+        }
+      }
+    },
+    "error": {
+      "bad_time": "Use a 24-hour time such as 21:00.",
+      "not_wilma": "Choose the Wilma sensors whose ids end in _summary.",
+      "bad_slug": "Use the app's slug: lower-case letters, digits and _ only."
+    }
+  }
+}

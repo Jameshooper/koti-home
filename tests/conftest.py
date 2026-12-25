@@ -11,6 +11,20 @@ from custom_components.koti.const import (
 )
 
 
+@pytest.fixture(scope="session", autouse=True)
+def dns_thread_running():
+    """Start the DNS library's helper thread now, so no test is blamed for leaving it behind.
+
+    The first test that opens a web connection would start it otherwise, and it never stops.
+    """
+    try:
+        import pycares
+
+        pycares._shutdown_manager.start()
+    except (ImportError, AttributeError):
+        pass
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     yield

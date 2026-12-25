@@ -49,6 +49,13 @@ bar details say what was "on at the same time". It never says an appliance cause
 - Try the tab without Home Assistant: run `python3 -m http.server` in this folder and open
   `/dev/power-demo.html` (add `?dark=1` for dark).
 
+**House** shows a 3D model of your own home, with its lights, doors, car and weather live. The
+model is one HTML file of your own (up to 3 MB) and is not part of this repository: an admin
+chooses it in the tab, and it is stored in your configuration folder as `koti_house.html`. The file must
+start with `<!DOCTYPE html>` and carry everything it needs, since it gets no network access.
+It sends `{koti: "ask", template}` to its parent once and receives `{koti: "data", result}`
+each time the template's result changes, and `{koti: "show", on}` when the tab is shown or hidden.
+
 **Food** shows Ruoka's own Recipes page (meal plans, recipes, sous vide), opened the way
 Home Assistant opens any app page. Like every app page it needs an admin login.
 
@@ -71,7 +78,9 @@ The page runs inside Home Assistant's own page with your normal login. It has no
 port or password of its own. It is handed only the entities you choose, and the only
 actions it can take are: lock and unlock the chosen lock, run the chosen unlock script, and
 turn the chosen car heater switch on or off. The sous vide cooker is only shown. The Food
-tab asks the Supervisor for the chosen app's ingress page and nothing else.
+tab asks the Supervisor for the chosen app's ingress page and nothing else. The House tab runs
+your file in a sandboxed frame with no network access: it can read states through one template
+and can switch nothing. Only an admin can add or change the file.
 
 ## Install
 

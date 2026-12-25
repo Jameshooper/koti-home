@@ -6,6 +6,8 @@
  * The Heating and Car tabs show the Thermo and Eberspächer pages themselves, loaded from
  * Home Assistant's own list of panels, so those keep their own limits. Dinner and sous vide
  * come from the sensors the Ruoka app publishes; the cooker is shown, never switched here.
+ * The House tab shows your own 3D house file in a sealed frame (see house.py): the file can ask
+ * one question about your home's states and draw the answer; it can switch nothing.
  * The look comes from home.css, which the other apps share. */
 
 /* The shared look and this page's data code, loaded with this file's own ?v= suffix so a new version
@@ -122,6 +124,8 @@ h1 { margin: 2px 0 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.06; lett
 .meter { height: 8px; border-radius: 4px; background: var(--k-soft); overflow: hidden; }
 .meter > div { height: 100%; background: var(--k-green); }
 .frame { width: 100%; height: calc(100vh - 65px - var(--k-nav, 0px)); height: calc(100dvh - 65px - var(--k-nav, 0px) - var(--k-nav-safe, 0px)); border: 0; display: block; background: var(--k-bg); }
+.pick { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.pick .act { min-width: 220px; min-height: 48px; }
 .embed { min-height: calc(100vh - 65px); padding-bottom: calc(var(--k-nav, 0px) + var(--k-nav-safe, 0px)); }
 .games { grid-area: games; display: flex; flex-direction: column; gap: 8px; }
 .game { display: flex; gap: 10px; align-items: center; border: 0; background: none; padding: 4px 0; min-height: 44px; text-align: left; width: 100%; }
@@ -187,6 +191,7 @@ const ICON = {
   door: '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12" r="1"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   today: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9h12v-9"/>',
+  house: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
   power: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
   heating: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v8"/>',
   car: '<path d="M4 16v-3l2-5a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 5v3z"/><path d="M4 13h16"/><circle cx="7.5" cy="17" r="1.6"/><circle cx="16.5" cy="17" r="1.6"/>',
@@ -200,7 +205,7 @@ const pad = (n) => String(n).padStart(2, "0");
 const hhmm = (h) => `${pad(Math.floor(h) % 24)}:${pad(Math.round((h % 1) * 60) % 60)}`;
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const hourOf = (d) => (d - dayStart()) / 3600000;
-const TABS = { today: "Today", power: "Power", heating: "Heating", car: "Car", food: "Food", games: "Games" };
+const TABS = { today: "Today", house: "House", power: "Power", heating: "Heating", car: "Car", food: "Food", games: "Games" };
 const REPLY = { yes: ["Going", "ok"], no: ["Not going", ""], maybe: ["Maybe", "warn-t"], no_response: ["Needs reply", "warn-t"] };
 const BAD = new Set(["unavailable", "unknown", "", undefined, null]);
 
@@ -252,6 +257,8 @@ class KotiPanel extends HTMLElement {
     this._food = null;
     if (this._tab === "food") this._tab = "today";
     if (this._ro) this._ro.disconnect();
+    this._closeHouse();
+    if (this._tab === "house") this._tab = "today";
     if (this._power) { this._power.view.destroy(); this._power.box.remove(); this._power = null; }
     if (this._tab === "power") this._tab = "today";
   }
@@ -443,11 +450,13 @@ class KotiPanel extends HTMLElement {
     this._render();
     const settle = () => { if (this._tab === tab) window.scrollTo(0, this._scrollY[tab] || 0); };
     settle();
+    this._houseAwake();
     if (tab === "today") { this._load(); return; }
     // Each page has its own box that stays put, so going back to it finds it as it was, and a
     // page that loads slowly can only ever appear in its own box.
     const host = this._slots[tab];
-    if (tab === "power") await this._showPower(host);
+    if (tab === "house") await this._showHouse(host);
+    else if (tab === "power") await this._showPower(host);
     else if (tab === "food") await this._showFood(host, link);
     else await this._showApp(host, tab);
     settle();
@@ -495,6 +504,87 @@ class KotiPanel extends HTMLElement {
     } catch (e) {
       host.innerHTML = `<div class="empty"><b>Power tab unavailable</b>The page could not load. Reload the app.</div>`;
     }
+  }
+
+  /* The House tab: a 3D page of your own home, stored on this Home Assistant and never part of
+   * Koti itself. It runs in a sealed frame: its own origin, so it cannot reach this page, your
+   * login or your storage, and no network, so what it is told stays in it. All it can do is
+   * send one template (which Home Assistant only ever reads) and draw the answers. */
+  async _showHouse(host) {
+    if (this._house || this._houseOpening) return;
+    this._houseOpening = true;
+    try {
+      const { html } = await this._hass.callWS({ type: "koti/house" });
+      if (!html) { this._pickHouse(host); return; }
+      const rules = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'";
+      const frame = document.createElement("iframe");
+      frame.className = "frame";
+      frame.title = "House in 3D";
+      frame.setAttribute("sandbox", "allow-scripts");
+      const house = this._house = { frame, unsub: null, asked: false };
+      house.listen = (ev) => { if (ev.source === frame.contentWindow && ev.data) this._houseSays(house, ev.data, host); };
+      window.addEventListener("message", house.listen);
+      frame.srcdoc = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${rules}">${html.slice("<!doctype html>".length)}`;
+      host.replaceChildren(frame);
+    } catch (e) {
+      host.innerHTML = `<div class="empty"><b>House is not available</b>Restart Home Assistant to finish updating Koti, then open the tab again.</div>`;
+    } finally { this._houseOpening = false; }
+  }
+
+  async _houseSays(house, msg, host) {
+    const tell = (data) => { if (this._house === house && house.frame.contentWindow) house.frame.contentWindow.postMessage(data, "*"); };
+    if (msg.koti === "replace") { this._closeHouse(); this._pickHouse(host); return; }
+    if (msg.koti !== "ask" || house.asked || typeof msg.template !== "string") return;
+    house.asked = true;
+    this._houseAwake();
+    try {
+      const unsub = await this._hass.connection.subscribeMessage(
+        (ev) => tell(ev && ev.result !== undefined ? { koti: "data", result: ev.result } : { koti: "error" }),
+        { type: "render_template", template: msg.template });
+      if (this._house === house) house.unsub = unsub; else unsub();
+    } catch (e) { tell({ koti: "error" }); }
+  }
+
+  /* The drawing stops while another tab is open, to save the battery */
+  _houseAwake() {
+    const win = this._house && this._house.frame.contentWindow;
+    if (win) win.postMessage({ koti: "show", on: this._tab === "house" }, "*");
+  }
+
+  _closeHouse() {
+    const house = this._house;
+    this._house = null;
+    if (!house) return;
+    window.removeEventListener("message", house.listen);
+    if (house.unsub) Promise.resolve(house.unsub()).catch(() => {});
+    house.frame.remove();
+  }
+
+  _pickHouse(host) {
+    const admin = !!(this._hass.user && this._hass.user.is_admin);
+    host.innerHTML = `<div class="empty pick"><b>Your house in 3D</b>${admin
+      ? `<span>Choose your house file (koti-house.html). It is kept on this Home Assistant only.</span>
+        <button class="act heat" id="pick">Choose the house file</button><input type="file" id="file" accept=".html,text/html" class="hide" aria-label="House file">`
+      : `<span>No house file yet. An admin can add one here.</span>`}</div>`;
+    if (!admin) return;
+    const input = host.querySelector("#file"), button = host.querySelector("#pick");
+    button.addEventListener("click", () => input.click());
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      button.disabled = true;
+      button.textContent = "Saving…";
+      try {
+        if (file.size > 3000000) throw new Error("The file is too big");
+        await this._hass.callWS({ type: "koti/house/set", html: await file.text() });
+        await this._showHouse(host);
+      } catch (e) {
+        this._say(`The house file was not saved: ${(e && e.message) || e}`);
+        input.value = "";
+        button.disabled = false;
+        button.textContent = "Choose the house file";
+      }
+    });
   }
 
   /* The Food tab: the chosen app's own page (Ruoka's Recipes), the way Home Assistant opens

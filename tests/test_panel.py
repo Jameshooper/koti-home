@@ -177,6 +177,7 @@ POWER = (WWW / "power-view.js").read_text(encoding="utf-8")
 ALLOWED_WS = {
     "get_panels", "supervisor/api", "history/history_during_period", "recorder/statistics_during_period",
     "helen_energy/intervals", "tampere_sahko/intervals", "maiklubi_mcp/schedule",
+    "koti/house", "koti/house/set", "render_template",
 }
 
 

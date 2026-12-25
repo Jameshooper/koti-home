@@ -62,8 +62,38 @@ def test_the_frame_is_sealed():
     assert '<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${rules}">' in SCRIPT
 
 
-def test_the_frame_can_only_ask_and_replace():
-    says = SCRIPT[SCRIPT.index("async _houseSays("):SCRIPT.index("_houseAwake() {")]
+def part(start, end):
+    return SCRIPT[SCRIPT.index(start):SCRIPT.index(end)]
+
+
+def test_the_frame_only_sends_messages():
+    says = part("async _houseSays(", "/* What the house page may have done")
     assert "ev.source === frame.contentWindow" in SCRIPT
     assert "_call(" not in says and "callService" not in says and "callWS" not in says
     assert re.findall(r'type: "([^"]+)"', says) == ["render_template"]
+
+
+def test_the_house_switches_only_chosen_lights_and_asks_before_unlocking():
+    does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell) {")
+    assert "filter((id) => mine.has(id))" in does and "this._cfg.house_controls" in does
+    assert '["light", "switch"].forEach((domain)' in does
+    # opening the door and starting the heater happen only inside the question's answer
+    assert does.count("this._armed = Date.now()") == 1 and does.count("this._heatArmed = Date.now()") == 1
+    for line in does.splitlines():
+        if "Armed = " in line or "_armed = " in line:
+            assert "this._sure(" in line and "() => {" in line
+
+
+async def test_only_lights_and_switches_can_be_chosen(hass, house_folder, entry, frontend):
+    add, _ = frontend
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "house_controls": ["light.hall", "light.hall", "switch.lanterns", "lock.front", "light.a;b"],
+    })
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert add.await_args.kwargs["config"]["house_controls"] == ["light.hall", "switch.lanterns"]
+
+
+def test_the_door_can_be_locked_again_from_the_house_tab():
+    """Only the Today page clears a finished lock command, so the House tab does it too."""
+    does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell) {")
+    assert "st === this._pending.want) this._pending = null" in does

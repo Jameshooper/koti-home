@@ -7,7 +7,9 @@
  * Home Assistant's own list of panels, so those keep their own limits. Dinner and sous vide
  * come from the sensors the Ruoka app publishes; the cooker is shown, never switched here.
  * The House tab shows your own 3D house file in a sealed frame (see house.py): the file can ask
- * one question about your home's states and draw the answer; it can switch nothing.
+ * one question about your home's states and draw the answer. It can ask this page to switch the
+ * lights chosen in the options, to lock the door, and to unlock it or start the car heater, which
+ * always wait for a tap on this page's own question first.
  * The look comes from home.css, which the other apps share. */
 
 /* The shared look and this page's data code, loaded with this file's own ?v= suffix so a new version
@@ -124,6 +126,12 @@ h1 { margin: 2px 0 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.06; lett
 .meter { height: 8px; border-radius: 4px; background: var(--k-soft); overflow: hidden; }
 .meter > div { height: 100%; background: var(--k-green); }
 .frame { width: 100%; height: calc(100vh - 65px - var(--k-nav, 0px)); height: calc(100dvh - 65px - var(--k-nav, 0px) - var(--k-nav-safe, 0px)); border: 0; display: block; background: var(--k-bg); }
+.sure { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom) + var(--k-nav, 0px)); z-index: 8; max-width: 420px; margin: 0 auto;
+  padding: 16px; border-radius: 22px; background: var(--k-card); color: var(--k-ink); border: 1px solid var(--k-line); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.sure b { display: block; font-size: 17px; margin-bottom: 12px; }
+.sure div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sure .act { margin: 0; min-height: 48px; }
+.sure .no { background: var(--k-soft); color: var(--k-ink); }
 .pick { display: flex; flex-direction: column; gap: 14px; align-items: center; }
 .pick .act { min-width: 220px; min-height: 48px; }
 .embed { min-height: calc(100vh - 65px); padding-bottom: calc(var(--k-nav, 0px) + var(--k-nav-safe, 0px)); }
@@ -446,6 +454,7 @@ class KotiPanel extends HTMLElement {
   async _showTab(tab, link = "") {
     this._scrollY[this._tab] = window.scrollY;
     this._tab = tab;
+    if (this._sureDone && !this.shadowRoot.getElementById("sure").classList.contains("hide")) this._sureDone(false);
     this._sig = "";
     this._render();
     const settle = () => { if (this._tab === tab) window.scrollTo(0, this._scrollY[tab] || 0); };
@@ -533,6 +542,7 @@ class KotiPanel extends HTMLElement {
 
   async _houseSays(house, msg, host) {
     const tell = (data) => { if (this._house === house && house.frame.contentWindow) house.frame.contentWindow.postMessage(data, "*"); };
+    if (msg.koti === "do") { this._houseDo(house, msg, tell); return; }
     if (msg.koti === "replace") { this._closeHouse(); this._pickHouse(host); return; }
     if (msg.koti !== "ask" || house.asked || typeof msg.template !== "string") return;
     house.asked = true;
@@ -543,6 +553,54 @@ class KotiPanel extends HTMLElement {
         { type: "render_template", template: msg.template });
       if (this._house === house) house.unsub = unsub; else unsub();
     } catch (e) { tell({ koti: "error" }); }
+  }
+
+  /* What the house page may have done. It can only name things chosen in the options, and
+   * unlocking, starting the heater and switching many lights at once wait for a tap here,
+   * outside the frame, so nothing in the file can do them by itself. */
+  _houseDo(house, msg, tell) {
+    if (this._tab !== "house" || this._house !== house) return;
+    const no = (text) => { this._say(text); tell({ koti: "undo" }); };
+    if (msg.what === "door") {
+      const st = this._val(this._cfg.lock);
+      if (!this._cfg.lock || !st) return no("The door lock is not answering.");
+      if (msg.on === (st === "locked")) return;
+      if (this._pending && st === this._pending.want) this._pending = null;  // done: the Today page would clear this
+      if (this._pending || st === "locking" || st === "unlocking") return no("The lock is still moving. Try again in a moment.");
+      if (msg.on) { this._doorTap(); this._say("Locking the front door…"); }
+      else this._sure("Unlock the front door?", "Unlock", () => { if (this._val(this._cfg.lock) === "locked") { this._armed = Date.now(); this._doorTap(); this._say("Unlocking the front door…"); } }, tell);
+    } else if (msg.what === "heater") {
+      const st = this._val(this._cfg.heater);
+      if (!this._cfg.heater || !st) return no("The car heater is not answering.");
+      if (msg.on === (st === "on")) return;
+      if (!msg.on) { this._heaterTap(); this._say("Stopping the car heater…"); }
+      else this._sure("Start the car heater? It burns fuel.", "Start", () => { if (this._val(this._cfg.heater) !== "on") { this._heatArmed = Date.now(); this._heaterTap(); this._say("Starting the car heater…"); } }, tell);
+    } else if (msg.what === "lights" && Array.isArray(msg.ids)) {
+      const mine = new Set(this._cfg.house_controls || []);
+      const chosen = [...new Set(msg.ids)].filter((id) => mine.has(id));
+      if (!chosen.length) return no("Koti may not switch that yet. Choose it under Settings, Devices & services, Koti, Configure.");
+      const ids = chosen.filter((id) => this._val(id));
+      if (!ids.length) return no("That light is offline in Home Assistant.");
+      const go = () => ["light", "switch"].forEach((domain) => {
+        const some = ids.filter((id) => id.startsWith(`${domain}.`));
+        if (some.length) this._call(domain, msg.on === true ? "turn_on" : "turn_off", some);
+      });
+      if (ids.length > 8) this._sure(`Turn ${msg.on === true ? "on" : "off"} ${ids.length} lights?`, msg.on === true ? "Turn on" : "Turn off", go, tell);
+      else go();
+    }
+  }
+
+  _sure(question, yes, then, tell) {
+    const box = this.shadowRoot.getElementById("sure");
+    box.innerHTML = `<b>${esc(question)}</b><div><button class="act no">Cancel</button><button class="act heat">${esc(yes)}</button></div>`;
+    box.classList.remove("hide");
+    const [cancel, ok] = box.querySelectorAll("button");
+    const done = (act) => { clearTimeout(this._sureTimer); box.classList.add("hide"); box.replaceChildren(); if (act) then(); else tell({ koti: "undo" }); };
+    clearTimeout(this._sureTimer);
+    this._sureTimer = setTimeout(() => done(false), 15000);
+    cancel.addEventListener("click", () => done(false));
+    ok.addEventListener("click", () => done(true));
+    this._sureDone = done;
   }
 
   /* The drawing stops while another tab is open, to save the battery */
@@ -641,6 +699,7 @@ class KotiPanel extends HTMLElement {
         </div>
         <div id="today"></div>
         ${Object.keys(TABS).filter((key) => key !== "today").map((key) => `<div class="embed" data-slot="${key}"></div>`).join("")}
+        <div id="sure" class="sure hide" role="alertdialog" aria-label="Are you sure?"></div>
         <div id="toast" class="k-toast hide" role="status"></div>`;
       root.querySelectorAll("[data-slot]").forEach((box) => { this._slots[box.dataset.slot] = box; });
       root.getElementById("menu").addEventListener("click", () =>

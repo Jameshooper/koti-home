@@ -28,6 +28,7 @@ from .const import (
     CONF_FRONT_DOOR,
     CONF_HEATER,
     CONF_HEATER_STATUS,
+    CONF_HOUSE_CONTROLS,
     CONF_INDOOR,
     CONF_LOCK,
     CONF_LOCK_BATTERY,
@@ -53,7 +54,7 @@ from .const import (
 from .util import is_app_slug, is_time, suggest
 
 
-def _entity(domain: str, **extra: Any) -> selector.EntitySelector:
+def _entity(domain: str | list[str], **extra: Any) -> selector.EntitySelector:
     return selector.EntitySelector(selector.EntitySelectorConfig(domain=domain, **extra))
 
 
@@ -123,6 +124,9 @@ def _schema(hass: HomeAssistant, values: dict[str, Any], with_panel_toggle: bool
     )
     fields[vol.Optional(CONF_CALENDARS, default=values.get(CONF_CALENDARS) or [])] = _entity(
         "calendar", multiple=True
+    )
+    fields[vol.Optional(CONF_HOUSE_CONTROLS, default=values.get(CONF_HOUSE_CONTROLS) or [])] = _entity(
+        ["light", "switch"], multiple=True
     )
     fields[vol.Optional(CONF_FOOD_APP, description={"suggested_value": values.get(CONF_FOOD_APP)})] = (
         selector.TextSelector()

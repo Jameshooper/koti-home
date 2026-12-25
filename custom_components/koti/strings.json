@@ -38,6 +38,7 @@
           "sous_vide_core": "Food core temperature (MEATER)",
           "sous_vide_progress": "Pasteurisation progress",
           "sous_vide_remaining": "Pasteurisation time left",
+          "house_controls": "Lights and switches the House tab may turn on and off",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)"
         }
       }
@@ -89,6 +90,7 @@
           "sous_vide_core": "Food core temperature (MEATER)",
           "sous_vide_progress": "Pasteurisation progress",
           "sous_vide_remaining": "Pasteurisation time left",
+          "house_controls": "Lights and switches the House tab may turn on and off",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)",
           "panel_enabled": "Show Koti in the sidebar"
         }

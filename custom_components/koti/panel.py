@@ -4,7 +4,7 @@ Built the same way as the Heating (Thermo) and Optima (Eberspächer) pages: a fr
 panel that runs inside Home Assistant's own page with the normal login, so it has no
 server, port or password of its own. It is handed only the entities chosen in the options
 and may only lock and unlock the chosen lock, run the chosen unlock and re-lock scripts, and switch the
-chosen car heater. The sous vide cooker is shown, never switched. The Food tab shows the
+chosen car heater, and switch the lights and switches chosen for the House tab. The sous vide cooker is shown, never switched. The Food tab shows the
 chosen app's own page (Ruoka's Recipes) through Home Assistant's ingress, for admins. The Heating and Car tabs show those apps' own pages, with their own
 limits. On a phone, open /koti_static/app.html and use Share, Add to Home Screen.
 """
@@ -26,6 +26,7 @@ from .const import (
     COMPONENT,
     CONF_FOOD_APP,
     CONF_HEATER,
+    CONF_HOUSE_CONTROLS,
     CONF_KWH_CHARGES,
     CONF_POWER_DEVICES,
     CONF_POWER_ON_WATTS,
@@ -79,6 +80,10 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
     calendars = [c for c in options.get(CONF_CALENDARS) or [] if is_entity_id(c, "calendar")]
     if calendars:
         config["calendars"] = list(dict.fromkeys(calendars))
+    controls = [c for c in options.get(CONF_HOUSE_CONTROLS) or []
+                if is_entity_id(c, "light") or is_entity_id(c, "switch")]
+    if controls:
+        config["house_controls"] = list(dict.fromkeys(controls))
     lock_time = options.get(CONF_LOCK_TIME)
     if is_time(lock_time):
         config["lock_time"] = lock_time

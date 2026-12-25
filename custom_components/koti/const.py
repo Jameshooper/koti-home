@@ -55,6 +55,9 @@ CONF_SV_PROGRESS = "sous_vide_progress"
 CONF_SV_REMAINING = "sous_vide_remaining"
 CONF_FOOD_APP = "food_app"
 
+# House (the 3D page): what it may switch on and off
+CONF_HOUSE_CONTROLS = "house_controls"
+
 CONF_PANEL_ENABLED = "panel_enabled"
 
 # Sensors the panel reads, keyed by option, and the name the panel knows each by.

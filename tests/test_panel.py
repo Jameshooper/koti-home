@@ -125,6 +125,7 @@ def test_script_only_calls_its_allowed_services():
         '"lock", "unlock", lock',
         '"lock", "lock", lock',
         '"switch", this._val(sw) === "on" ? "turn_off" : "turn_on", sw',
+        'domain, msg.on === true ? "turn_on" : "turn_off", some',
     ]), calls
     assert "const lock = this._cfg.lock;" in SCRIPT and "const sw = this._cfg.heater;" in SCRIPT
     # The sous vide cooker is only shown: nothing here switches it.

@@ -56,6 +56,11 @@ start with `<!DOCTYPE html>` and carry everything it needs, since it gets no net
 It sends `{koti: "ask", template}` to its parent once and receives `{koti: "data", result}`
 each time the template's result changes, and `{koti: "show", on}` when the tab is shown or hidden.
 
+The page can switch the lights and switches you choose in the options, lock and unlock the door and
+run the car heater, by sending `{koti: "do", what: "lights", ids, on}`, `{koti: "do", what: "door", on}`
+or `{koti: "do", what: "heater", on}`. Koti checks each one, and unlocking, starting the heater and
+switching more than 8 lights ask you first. `{koti: "undo"}` comes back when nothing was done.
+
 **Food** shows Ruoka's own Recipes page (meal plans, recipes, sous vide), opened the way
 Home Assistant opens any app page. Like every app page it needs an admin login.
 
@@ -77,10 +82,12 @@ columns; on a phone it is one column with the timeline near the top.
 The page runs inside Home Assistant's own page with your normal login. It has no server,
 port or password of its own. It is handed only the entities you choose, and the only
 actions it can take are: lock and unlock the chosen lock, run the chosen unlock script, and
-turn the chosen car heater switch on or off. The sous vide cooker is only shown. The Food
+turn the chosen car heater switch on or off, and turn the lights and switches chosen for the House
+tab on or off. The sous vide cooker is only shown. The Food
 tab asks the Supervisor for the chosen app's ingress page and nothing else. The House tab runs
 your file in a sandboxed frame with no network access: it can read states through one template
-and can switch nothing. Only an admin can add or change the file.
+and ask Koti to switch only the lights and switches chosen in the options, the door and the heater.
+Unlocking and starting the heater need a tap on Koti's own question, outside the frame. Only an admin can add or change the file.
 
 ## Install
 

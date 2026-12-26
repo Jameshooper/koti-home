@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
 from .const import (
+    CONF_CHARGER,
     BINARY_KEYS,
     CONF_CALENDARS,
     COMPONENT,
@@ -70,6 +71,7 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         (CONF_UNLOCK_SCRIPT, "unlock_script", "script"),
         (CONF_RELOCK_SCRIPT, "relock_script", "script"),
         (CONF_HEATER, "heater", "switch"),
+        (CONF_CHARGER, "charger", "switch"),
         (CONF_SOUS_VIDE, "sous_vide", "switch"),
     ):
         if is_entity_id(options.get(option), domain):

@@ -116,7 +116,7 @@ async def test_panel_can_be_turned_off_and_is_removed_on_unload(hass, house, ent
 
 
 def test_script_only_calls_its_allowed_services():
-    """The page may only lock/unlock the lock, run the unlock script and switch the heater."""
+    """The page may only lock/unlock the lock, run the unlock script and switch the heater and charger."""
     assert SCRIPT.count("callService(") == 1
     calls = re.findall(r'this\._call\(([^;]*)\);', SCRIPT)
     assert sorted(calls) == sorted([
@@ -125,9 +125,11 @@ def test_script_only_calls_its_allowed_services():
         '"lock", "unlock", lock',
         '"lock", "lock", lock',
         '"switch", this._val(sw) === "on" ? "turn_off" : "turn_on", sw',
+        '"switch", this._val(plug) === "on" ? "turn_off" : "turn_on", plug',
         'domain, msg.on === true ? "turn_on" : "turn_off", some',
     ]), calls
     assert "const lock = this._cfg.lock;" in SCRIPT and "const sw = this._cfg.heater;" in SCRIPT
+    assert "const plug = this._cfg.charger;" in SCRIPT
     # The sous vide cooker is only shown: nothing here switches it.
     assert "c.sous_vide" in SCRIPT and not re.search(r"_call\([^)]*sous_vide", SCRIPT)
 
@@ -264,3 +266,17 @@ def test_an_old_page_reloads_itself_only_once_per_version():
     part = SCRIPT[SCRIPT.index("_refreshIfOld() {"):SCRIPT.index("connectedCallback() {")]
     assert part.index('sessionStorage.setItem("koti-reloaded"') < part.index("location.reload()")
     assert SCRIPT.count("location.reload()") == 1
+
+
+async def test_the_charger_reaches_the_page_only_as_a_switch_and_a_sensor(hass, house, entry, frontend):
+    add, _ = frontend
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "charger_switch": "switch.car_charger", "charger_power": "sensor.car_charger_power"})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    config = add.await_args.kwargs["config"]
+    assert (config["charger"], config["charger_power"]) == ("switch.car_charger", "sensor.car_charger_power")
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "charger_switch": "lock.front", "charger_power": "switch.x"})
+    await hass.async_block_till_done()
+    config = add.await_args.kwargs["config"]
+    assert "charger" not in config and "charger_power" not in config

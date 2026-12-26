@@ -39,6 +39,8 @@ CONF_CAR_RANGE = "car_range"
 CONF_CAR_COST = "car_cost_month"
 CONF_HEATER = "heater_switch"
 CONF_HEATER_STATUS = "heater_status"
+CONF_CHARGER = "charger_switch"
+CONF_CHARGER_POWER = "charger_power"
 
 # School
 CONF_SCHOOL = "school"
@@ -76,6 +78,7 @@ SENSOR_KEYS: dict[str, str] = {
     CONF_CAR_RANGE: "car_range",
     CONF_CAR_COST: "car_cost",
     CONF_HEATER_STATUS: "heater_status",
+    CONF_CHARGER_POWER: "charger_power",
     CONF_DINNER: "dinner",
     CONF_SV_WATER: "sv_water",
     CONF_SV_CORE: "sv_core",

@@ -57,8 +57,9 @@ It sends `{koti: "ask", template}` to its parent once and receives `{koti: "data
 each time the template's result changes, and `{koti: "show", on}` when the tab is shown or hidden.
 
 The page can switch the lights and switches you choose in the options, lock and unlock the door and
-run the car heater, by sending `{koti: "do", what: "lights", ids, on}`, `{koti: "do", what: "door", on}`
-or `{koti: "do", what: "heater", on}`. Koti checks each one, and unlocking, starting the heater and
+run the car heater and the car charger, by sending `{koti: "do", what: "lights", ids, on}`, `{koti: "do", what: "door", on}`
+`{koti: "do", what: "heater", on}` or `{koti: "do", what: "charger", on}`. When a charger is chosen, Koti
+sends `{koti: "charger", state, watts}` each time it changes. Koti checks each one, and unlocking, starting the heater and
 switching more than 8 lights ask you first. `{koti: "undo"}` comes back when nothing was done.
 
 **Food** shows Ruoka's own Recipes page (meal plans, recipes, sous vide), opened the way
@@ -82,11 +83,11 @@ columns; on a phone it is one column with the timeline near the top.
 The page runs inside Home Assistant's own page with your normal login. It has no server,
 port or password of its own. It is handed only the entities you choose, and the only
 actions it can take are: lock and unlock the chosen lock, run the chosen unlock script, and
-turn the chosen car heater switch on or off, and turn the lights and switches chosen for the House
+turn the chosen car heater and car charger switches on or off, and turn the lights and switches chosen for the House
 tab on or off. The sous vide cooker is only shown. The Food
 tab asks the Supervisor for the chosen app's ingress page and nothing else. The House tab runs
 your file in a sandboxed frame with no network access: it can read states through one template
-and ask Koti to switch only the lights and switches chosen in the options, the door and the heater.
+and ask Koti to switch only the lights and switches chosen in the options, the door, the heater and the charger.
 Unlocking and starting the heater need a tap on Koti's own question, outside the frame. Only an admin can add or change the file.
 
 ## Install
@@ -112,6 +113,7 @@ show. Everything is optional. For example:
 | Price you pay now | `sensor.valtti_effective_price` |
 | Used this month / last month cost | `sensor.helen_this_month_consumption` / `sensor.helen_last_month_total` |
 | Car heater switch / status | `switch.optima_heating` / `sensor.optima_status` |
+| Car charger switch / power | `switch.car_charger` / `sensor.car_charger_power` |
 | Car battery / fuel / range / cost | `sensor.optima_battery_level_last_known` / `sensor.optima_fuel_level_last_known` / `sensor.optima_estimated_ev_range` / `sensor.optima_monthly_cost` |
 | School | the three `sensor.wilma_*_summary` sensors |
 | Today's calendar | `calendar.family`, `calendar.birthdays` |

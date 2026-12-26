@@ -2,13 +2,14 @@
  *
  * A front-end panel inside Home Assistant's own page, with the normal login. It reads only
  * the entities listed in the panel config (see panel.py) and can only lock and unlock the
- * chosen lock, run the chosen unlock script, and turn the chosen car heater on or off.
+ * chosen lock, run the chosen unlock script, and turn the chosen car heater and
+ * car charger on or off.
  * The Heating and Car tabs show the Thermo and Eberspächer pages themselves, loaded from
  * Home Assistant's own list of panels, so those keep their own limits. Dinner and sous vide
  * come from the sensors the Ruoka app publishes; the cooker is shown, never switched here.
  * The House tab shows your own 3D house file in a sealed frame (see house.py): the file can ask
  * one question about your home's states and draw the answer. It can ask this page to switch the
- * lights chosen in the options, to lock the door, and to unlock it or start the car heater, which
+ * lights chosen in the options and the car charger, to lock the door, and to unlock it or start the car heater, which
  * always wait for a tap on this page's own question first.
  * The look comes from home.css, which the other apps share. */
 
@@ -250,6 +251,7 @@ class KotiPanel extends HTMLElement {
     this.toggleAttribute("dark", !!(h && h.themes && h.themes.darkMode));
     Object.values(this._embeds).forEach((el) => { if (el && el.tagName) el.hass = h; });
     if (this._power && this._tab === "power") this._power.view.update();
+    this._tellCharger();
     if (!HOME_CSS) return;  // set again when the look has loaded
     this._render();
     this._load();
@@ -299,7 +301,7 @@ class KotiPanel extends HTMLElement {
     const c = this._cfg;
     const ids = ["lock", "front_door", "back_door", "lock_battery", "outdoor", "indoor", "price", "price_average",
       "price_paid", "price_month", "energy_month", "cost_last_month", "car_battery", "car_fuel", "car_range", "car_cost",
-      "heater", "heater_status"].map((k) => c[k]).filter(Boolean);
+      "heater", "heater_status", "charger", "charger_power"].map((k) => c[k]).filter(Boolean);
     (c.people || []).forEach((p) => ids.push(p));
     (c.school || []).forEach((k) => ids.push(k.summary, k.schedule));
     ["dinner", "sous_vide", "sv_water", "sv_core", "sv_progress", "sv_remaining"].forEach((k) => c[k] && ids.push(c[k]));
@@ -461,6 +463,30 @@ class KotiPanel extends HTMLElement {
     this._sig = ""; this._render();
   }
 
+  /* Charging can be started and stopped at any time, so it takes one tap */
+  _chargerTap() {
+    const plug = this._cfg.charger;
+    if (!plug || !this._val(plug)) return;
+    this._call("switch", this._val(plug) === "on" ? "turn_off" : "turn_on", plug);
+  }
+
+  /* Power in watts, or null when no power sensor is chosen or it does not answer */
+  _chargerW() {
+    const w = this._num(this._cfg.charger_power);
+    return w === null ? null : w * (this._unit(this._cfg.charger_power) === "kW" ? 1000 : 1);
+  }
+
+  /* Tell the house page how the charger is, whenever that changes */
+  _tellCharger() {
+    const house = this._house;
+    if (!house || !house.asked || !this._cfg.charger || !house.frame.contentWindow) return;
+    const now = { koti: "charger", state: this._val(this._cfg.charger), watts: this._chargerW() };
+    const sig = JSON.stringify(now);
+    if (sig === house.charger) return;
+    house.charger = sig;
+    house.frame.contentWindow.postMessage(now, "*");
+  }
+
   _moreInfo(entityId) {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
@@ -563,6 +589,7 @@ class KotiPanel extends HTMLElement {
     if (msg.koti !== "ask" || house.asked || typeof msg.template !== "string") return;
     house.asked = true;
     this._houseAwake();
+    this._tellCharger();
     try {
       const unsub = await this._hass.connection.subscribeMessage(
         (ev) => tell(ev && ev.result !== undefined ? { koti: "data", result: ev.result } : { koti: "error" }),
@@ -591,6 +618,12 @@ class KotiPanel extends HTMLElement {
       if (msg.on === (st === "on")) return;
       if (!msg.on) { this._heaterTap(); this._say("Stopping the car heater…"); }
       else this._sure("Start the car heater? It burns fuel.", "Start", () => { if (this._val(this._cfg.heater) !== "on") { this._heatArmed = Date.now(); this._heaterTap(); this._say("Starting the car heater…"); } }, tell);
+    } else if (msg.what === "charger") {
+      const st = this._val(this._cfg.charger);
+      if (!this._cfg.charger || !st) return no("The car charger is not answering.");
+      if (msg.on === (st === "on")) return;
+      this._chargerTap();
+      this._say(msg.on ? "Turning the car charger on…" : "Turning the car charger off…");
     } else if (msg.what === "lights" && Array.isArray(msg.ids)) {
       const mine = new Set(this._cfg.house_controls || []);
       const chosen = [...new Set(msg.ids)].filter((id) => mine.has(id));
@@ -746,6 +779,7 @@ class KotiPanel extends HTMLElement {
     const what = t.dataset.do;
     if (what === "door") this._doorTap();
     else if (what === "heater") this._heaterTap();
+    else if (what === "charger") this._chargerTap();
     else if (what === "info") this._moreInfo(t.dataset.entity);
     else if (what === "tab") this._showTab(t.dataset.tab);
     else if (what === "dish") {
@@ -797,13 +831,16 @@ class KotiPanel extends HTMLElement {
     const heaterBusy = hs === "ACTIVATION_REQUESTED" ? "Starting…" : hs === "DEACTIVATION_REQUESTED" ? "Stopping…" : "";
     const carLine = [range !== null ? `${this._fmt(range, 0)} km electric` : "", fuel !== null ? `fuel ${this._fmt(fuel, 0)}%` : "",
       cost !== null ? `€${this._fmt(cost, 2)} this month` : ""].filter(Boolean).join(" · ");
-    const car = (c.car_battery || c.heater) ? `
+    const plug = this._val(c.charger), plugW = this._chargerW();
+    const plugLine = plug === "on" ? (plugW === null ? "Charger on" : plugW > 60 ? `Charging at ${this._fmt(plugW / 1000, 1)} kW` : "Charger on, car not charging") : "";
+    const car = (c.car_battery || c.heater || c.charger) ? `
       <div class="card stat">
         <span class="sub">Car</span>
         <div style="display:flex;gap:12px;align-items:center">
           ${batt !== null ? `<div class="ring" style="background:conic-gradient(var(--k-blue) 0 ${batt}%, var(--k-soft) ${batt}% 100%)"><div>${this._fmt(batt, 0)}%</div></div>` : ""}
-          <div class="line">${esc(carLine) || "No reading"}</div>
+          <div class="line">${plugLine ? `<b style="color:var(--k-ink)">${esc(plugLine)}</b><br>` : ""}${esc(carLine) || "No reading"}</div>
         </div>
+        ${c.charger ? `<button class="act ${plug === "on" ? "stop" : "soft"}" data-do="charger" ${plug ? "" : "disabled"}>${plug === "on" ? "Turn charger off" : plug ? "Turn charger on" : "Charger is offline"}</button>` : ""}
         ${c.heater ? `<button class="act ${heaterOn ? "stop" : "heat"}" data-do="heater">${heaterBusy || (heaterOn ? "Stop heating" : Date.now() - this._heatArmed < 4000 ? "Tap again to start" : "Heat car now")}</button>` : ""}
       </div>` : "";
 

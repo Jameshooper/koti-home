@@ -258,3 +258,9 @@ def test_page_is_registered_as_soon_as_its_file_has_loaded():
     assert not [line for line in script.splitlines() if re.match(r"(?:(?:const|let|var|export)\b.*=\s*)?await\b", line)]
     # the one background load, which tries again when the phone has no connection
     assert "(async () => {\n  for (let n = 0; !HOME_CSS; n++) {" in script
+
+
+def test_an_old_page_reloads_itself_only_once_per_version():
+    part = SCRIPT[SCRIPT.index("_refreshIfOld() {"):SCRIPT.index("connectedCallback() {")]
+    assert part.index('sessionStorage.setItem("koti-reloaded"') < part.index("location.reload()")
+    assert SCRIPT.count("location.reload()") == 1

@@ -246,12 +246,28 @@ class KotiPanel extends HTMLElement {
   }
   set hass(h) {
     this._hass = h;
+    this._refreshIfOld();
     this.toggleAttribute("dark", !!(h && h.themes && h.themes.darkMode));
     Object.values(this._embeds).forEach((el) => { if (el && el.tagName) el.hass = h; });
     if (this._power && this._tab === "power") this._power.view.update();
     if (!HOME_CSS) return;  // set again when the look has loaded
     this._render();
     this._load();
+  }
+
+  /* A phone can keep an old copy of this page running long after Koti was updated. When Home
+   * Assistant offers another version than the one running, load the page again, once per version. */
+  _refreshIfOld() {
+    const mine = Object.values((this._hass && this._hass.panels) || {}).find((p) => p && p.config && p.config._panel_custom && p.config._panel_custom.name === "koti-panel");
+    if (!mine) return;
+    const offered = new URL(mine.config._panel_custom.module_url, location.href).searchParams.get("v");
+    const running = new URL(import.meta.url).searchParams.get("v");
+    if (!offered || !running || offered === running) return;
+    try {
+      if (sessionStorage.getItem("koti-reloaded") === offered) return;
+      sessionStorage.setItem("koti-reloaded", offered);
+    } catch (_) { return; }
+    location.reload();
   }
 
   connectedCallback() {

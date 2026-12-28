@@ -28,6 +28,7 @@ from .const import (
     CONF_FOOD_APP,
     CONF_HEATER,
     CONF_HOUSE_CONTROLS,
+    CONF_HOUSE_HEATING,
     CONF_KWH_CHARGES,
     CONF_POWER_DEVICES,
     CONF_POWER_ON_WATTS,
@@ -86,6 +87,9 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
                 if is_entity_id(c, "light") or is_entity_id(c, "switch")]
     if controls:
         config["house_controls"] = list(dict.fromkeys(controls))
+    heating = [c for c in options.get(CONF_HOUSE_HEATING) or [] if is_entity_id(c, "climate")]
+    if heating:
+        config["house_heating"] = list(dict.fromkeys(heating))
     lock_time = options.get(CONF_LOCK_TIME)
     if is_time(lock_time):
         config["lock_time"] = lock_time

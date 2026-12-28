@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorState, sensorState, nextEvents, gameDay, todayEvents } from "../../custom_components/koti/www/today-data.js";
+import { doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans } from "../../custom_components/koti/www/today-data.js";
 
 const base = { hasLock: true, lock: "locked", front: "shut", back: "shut" };
 
@@ -131,4 +131,38 @@ test("todayEvents survives missing ends, titles and rubbish", () => {
   assert.deepEqual(todayEvents([null, [null, {}, { start: { dateTime: "soon" } }]], NOON), []);
   assert.deepEqual(todayEvents([[{ start: { dateTime: "2027-01-14T13:00:00" } }, { start: { date: "2027-01-14" }, summary: " " }]], NOON)
     .map((e) => [e.time, e.title, e.done]), [["All day", "Busy", false], ["13:00", "Busy", false]]);
+});
+
+const home = {
+  "light.hall": { attributes: {} }, "sensor.tv": { attributes: { device_class: "power" } }, "weather.home": { attributes: {} },
+  "binary_sensor.door": { attributes: { device_class: "door" } }, "binary_sensor.hall": { attributes: { device_class: "occupancy" } },
+  "binary_sensor.path": { attributes: { device_class: "motion" } }, "person.me": { attributes: {} },
+};
+const DAY = 86400000;
+
+test("a past day never includes movement, people or things that do not exist", () => {
+  const all = [...Object.keys(home), "light.gone", "light.hall", "x;y", 5];
+  const ask = pastAsk({ from: 0, to: DAY, states: all, means: all, attributes: Object.fromEntries(all.map((id) => [id, ["a"]])) }, home);
+  const fine = ["light.hall", "sensor.tv", "weather.home", "binary_sensor.door"];
+  assert.deepEqual(ask.states, fine);
+  assert.deepEqual(ask.means, fine);
+  assert.deepEqual(Object.keys(ask.attributes), fine);
+});
+
+test("a past day is at most a day, even when the clocks change", () => {
+  assert.ok(pastAsk({ from: 0, to: 25 * 3600000 }, home));
+  for (const bad of [{ from: 0, to: 2 * DAY }, { from: DAY, to: 0 }, { from: "x", to: DAY }, {}, null]) assert.equal(pastAsk(bad, home), null);
+  assert.deepEqual(pastAsk({ from: 0, to: DAY, states: "light.hall" }, home), { from: 0, to: DAY, states: [], means: [], attributes: {} });
+});
+
+test("history rows lose repeats and unasked attributes", () => {
+  assert.deepEqual(pastRows([{ s: "on", lu: 1 }, { s: "on", lu: 2 }, { s: "off", lu: 3, lc: 3 }, { s: "bad" }]), [[1000, "on"], [3000, "off"]]);
+  assert.deepEqual(pastRows([{ s: "rainy", a: { wind_speed: 3, x: 1 }, lu: 1 }, { s: "rainy", a: { wind_speed: 4 }, lu: 2 }], ["wind_speed"]),
+    [[1000, "rainy", { wind_speed: 3 }], [2000, "rainy", { wind_speed: 4 }]]);
+  assert.deepEqual(pastRows(undefined), []);
+});
+
+test("averages keep only real numbers", () => {
+  assert.deepEqual(pastMeans([{ start: 5, mean: 1.5 }, { start: 6, mean: null }]), [[5, 1.5]]);
+  assert.deepEqual(pastMeans(undefined), []);
 });

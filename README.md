@@ -62,6 +62,13 @@ run the car heater and the car charger, by sending `{koti: "do", what: "lights",
 sends `{koti: "charger", state, watts}` each time it changes. Koti checks each one, and unlocking, starting the heater and
 switching more than 8 lights ask you first. `{koti: "undo"}` comes back when nothing was done.
 
+The page can also replay a past day. It sends `{koti: "past", id, from, to, states, attributes, means}`: times in
+milliseconds (at most 26 hours apart), a list of entities, `{entity: [attribute names]}` for the few that need them, and
+a list of meters to get as 5-minute averages. Koti answers `{koti: "past", id, wait: true}` at once, then
+`{koti: "past", id, states, means, charger}` with rows of `[time, state, attributes]`, or `{koti: "past", id, error: true}`.
+It only reads, and it never hands over motion, occupancy or presence sensors. How far back it goes is
+how long your Home Assistant keeps history.
+
 **Food** shows Ruoka's own Recipes page (meal plans, recipes, sous vide), opened the way
 Home Assistant opens any app page. Like every app page it needs an admin login.
 
@@ -86,8 +93,8 @@ actions it can take are: lock and unlock the chosen lock, run the chosen unlock 
 turn the chosen car heater and car charger switches on or off, and turn the lights and switches chosen for the House
 tab on or off. The sous vide cooker is only shown. The Food
 tab asks the Supervisor for the chosen app's ingress page and nothing else. The House tab runs
-your file in a sandboxed frame with no network access: it can read states through one template
-and ask Koti to switch only the lights and switches chosen in the options, the door, the heater and the charger.
+your file in a sandboxed frame with no network access: it can read states through one template, read one past day of history at a time
+(never motion sensors) and ask Koti to switch only the lights and switches chosen in the options, the door, the heater and the charger.
 Unlocking and starting the heater need a tap on Koti's own question, outside the frame. Only an admin can add or change the file.
 
 ## Install

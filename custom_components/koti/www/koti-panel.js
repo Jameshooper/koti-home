@@ -9,7 +9,7 @@
  * come from the sensors the Ruoka app publishes; the cooker is shown, never switched here.
  * The House tab shows your own 3D house file in a sealed frame (see house.py): the file can ask
  * one question about your home's states and draw the answer. It can ask this page to switch the
- * lights chosen in the options and the car charger, to lock the door, and to unlock it or start the car heater, which
+ * lights chosen in the options and the car charger, for one past day of states to replay, to lock the door, and to unlock it or start the car heater, which
  * always wait for a tap on this page's own question first.
  * The look comes from home.css, which the other apps share. */
 
@@ -19,7 +19,7 @@
 const local = (file, n) => new URL(`./${file}${new URL(import.meta.url).search || "?v="}${n ? `&try=${n}` : ""}`, import.meta.url);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const waiting = new Set();
-let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents;
+let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans;
 const wait = (page, text = "Loading…") => {
   const note = document.createElement("p");
   note.setAttribute("role", "status");
@@ -36,7 +36,7 @@ const wait = (page, text = "Loading…") => {
       ]);
       if (!css.ok) throw new Error(`home.css: ${css.status}`);
       const text = await css.text();
-      ({ doorState, sensorState, nextEvents, gameDay, todayEvents } = data);
+      ({ doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans } = data);
       HOME_CSS = text;
     } catch (_) {  // a phone waking up often has no connection for a moment
       if (n > 1) waiting.forEach((page) => wait(page, "No connection to Home Assistant. Trying again…"));
@@ -585,6 +585,7 @@ class KotiPanel extends HTMLElement {
   async _houseSays(house, msg, host) {
     const tell = (data) => { if (this._house === house && house.frame.contentWindow) house.frame.contentWindow.postMessage(data, "*"); };
     if (msg.koti === "do") { this._houseDo(house, msg, tell); return; }
+    if (msg.koti === "past") { this._housePast(house, msg, tell); return; }
     if (msg.koti === "replace") { this._closeHouse(); this._pickHouse(host); return; }
     if (msg.koti !== "ask" || house.asked || typeof msg.template !== "string") return;
     house.asked = true;
@@ -637,6 +638,32 @@ class KotiPanel extends HTMLElement {
       if (ids.length > 8) this._sure(`Turn ${msg.on === true ? "on" : "off"} ${ids.length} lights?`, msg.on === true ? "Turn on" : "Turn off", go, tell);
       else go();
     }
+  }
+
+  /* One past day for the house page to replay, read from Home Assistant's history. Only reads, and
+   * pastAsk leaves out the motion sensors. The charger is added here, as only the options know it. */
+  async _housePast(house, msg, tell) {
+    if (this._tab !== "house" || this._house !== house) return;
+    const id = msg.id, ask = pastAsk(msg, this._hass.states), charger = this._cfg.charger, power = this._cfg.charger_power;
+    if (!ask) return tell({ koti: "past", id, error: true });
+    tell({ koti: "past", id, wait: true });
+    const span = { start_time: new Date(ask.from).toISOString(), end_time: new Date(ask.to).toISOString() };
+    const history = (ids, more) => ids.length ? this._hass.callWS({
+      type: "history/history_during_period", ...span, entity_ids: ids, significant_changes_only: false, ...more,
+    }) : {};
+    const extra = Object.keys(ask.attributes), means = [...new Set([...ask.means, ...(power ? [power] : [])])];
+    try {
+      const [plain, full, mean] = await Promise.all([
+        history([...new Set([...ask.states, ...(charger ? [charger] : [])])], { minimal_response: true, no_attributes: true }),
+        history(extra, { minimal_response: false, no_attributes: false }),
+        means.length ? this._hass.callWS({ type: "recorder/statistics_during_period", ...span, statistic_ids: means, period: "5minute", types: ["mean"], units: { power: "W" } }) : {},
+      ]);
+      const states = {}, averages = {};
+      ask.states.forEach((e) => { states[e] = pastRows(plain[e]); });
+      extra.forEach((e) => { states[e] = pastRows(full[e], ask.attributes[e]); });
+      ask.means.forEach((e) => { averages[e] = pastMeans(mean[e]); });
+      tell({ koti: "past", id, states, means: averages, charger: charger ? { state: pastRows(plain[charger]), watts: power ? pastMeans(mean[power]) : [] } : null });
+    } catch (e) { tell({ koti: "past", id, error: true }); }
   }
 
   _sure(question, yes, then, tell) {

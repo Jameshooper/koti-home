@@ -59,6 +59,7 @@ CONF_FOOD_APP = "food_app"
 
 # House (the 3D page): what it may switch on and off
 CONF_HOUSE_CONTROLS = "house_controls"
+CONF_HOUSE_HEATING = "house_heating"
 
 CONF_PANEL_ENABLED = "panel_enabled"
 

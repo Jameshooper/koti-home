@@ -93,6 +93,27 @@ async def test_only_lights_and_switches_can_be_chosen(hass, house_folder, entry,
     assert add.await_args.kwargs["config"]["house_controls"] == ["light.hall", "switch.lanterns"]
 
 
+async def test_only_room_heating_can_be_chosen_for_heating(hass, house_folder, entry, frontend):
+    add, _ = frontend
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "house_heating": ["climate.hall", "climate.hall", "switch.pump", "climate.a;b"],
+    })
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert add.await_args.kwargs["config"]["house_heating"] == ["climate.hall"]
+
+
+def test_the_house_sets_only_chosen_rooms_and_only_three_settings():
+    does = part('msg.what === "heating"', 'msg.what === "lights"')
+    assert 'includes(msg.id)' in does and "this._cfg.house_heating" in does
+    assert '["eco", "home", "boost"].find((m) => m === msg.mode)' in does
+    assert does.count("_call(") == 1 and '"set_preset_mode"' in does
+
+
+def test_koti_opens_on_the_house_and_on_today_without_one():
+    first = part("async _openFirst() {", "/* ---------- tabs showing the other apps")
+    assert 'this._showTab("house")' in first and 'this._showTab("today")' in first
+
+
 def test_the_door_can_be_locked_again_from_the_house_tab():
     """Only the Today page clears a finished lock command, so the House tab does it too."""
     does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell) {")

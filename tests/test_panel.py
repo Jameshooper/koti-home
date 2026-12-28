@@ -116,7 +116,8 @@ async def test_panel_can_be_turned_off_and_is_removed_on_unload(hass, house, ent
 
 
 def test_script_only_calls_its_allowed_services():
-    """The page may only lock/unlock the lock, run the unlock script and switch the heater and charger."""
+    """The page may only lock/unlock the lock, run the unlock script, switch the heater and charger,
+    and switch the lights and set the heating chosen for the House tab."""
     assert SCRIPT.count("callService(") == 1
     calls = re.findall(r'this\._call\(([^;]*)\);', SCRIPT)
     assert sorted(calls) == sorted([
@@ -127,6 +128,7 @@ def test_script_only_calls_its_allowed_services():
         '"switch", this._val(sw) === "on" ? "turn_off" : "turn_on", sw',
         '"switch", this._val(plug) === "on" ? "turn_off" : "turn_on", plug',
         'domain, msg.on === true ? "turn_on" : "turn_off", some',
+        '"climate", "set_preset_mode", msg.id, { preset_mode: msg.mode }',
     ]), calls
     assert "const lock = this._cfg.lock;" in SCRIPT and "const sw = this._cfg.heater;" in SCRIPT
     assert "const plug = this._cfg.charger;" in SCRIPT

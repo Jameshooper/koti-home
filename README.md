@@ -9,6 +9,8 @@ for the phone.
 
 ## What the page shows
 
+Koti opens on the **House** tab. If there is no house file yet, it opens on **Today**.
+
 **Today**
 - A headline that says how things are: "Home is secure. Power is cheap until 14:15."
 - Outdoor and indoor temperature.
@@ -57,8 +59,10 @@ It sends `{koti: "ask", template}` to its parent once and receives `{koti: "data
 each time the template's result changes, and `{koti: "show", on}` when the tab is shown or hidden.
 
 The page can switch the lights and switches you choose in the options, lock and unlock the door and
-run the car heater and the car charger, by sending `{koti: "do", what: "lights", ids, on}`, `{koti: "do", what: "door", on}`
-`{koti: "do", what: "heater", on}` or `{koti: "do", what: "charger", on}`. When a charger is chosen, Koti
+run the car heater and the car charger, and set the rooms you choose to Eco, Normal or Boost, by sending `{koti: "do", what: "lights", ids, on}`, `{koti: "do", what: "door", on}`
+`{koti: "do", what: "heater", on}`, `{koti: "do", what: "charger", on}`
+or `{koti: "do", what: "heating", id, mode}` (mode is `eco`, `home` or `boost`, one of the room's own presets; Koti does not
+end a boost, that is up to your heating). When a charger is chosen, Koti
 sends `{koti: "charger", state, watts}` each time it changes. Koti checks each one, and unlocking, starting the heater and
 switching more than 8 lights ask you first. `{koti: "undo"}` comes back when nothing was done.
 

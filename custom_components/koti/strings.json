@@ -41,6 +41,7 @@
           "sous_vide_progress": "Pasteurisation progress",
           "sous_vide_remaining": "Pasteurisation time left",
           "house_controls": "Lights and switches the House tab may turn on and off",
+          "house_heating": "Room heating the House tab may set to Eco, Normal or Boost",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)"
         }
       }
@@ -95,6 +96,7 @@
           "sous_vide_progress": "Pasteurisation progress",
           "sous_vide_remaining": "Pasteurisation time left",
           "house_controls": "Lights and switches the House tab may turn on and off",
+          "house_heating": "Room heating the House tab may set to Eco, Normal or Boost",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)",
           "panel_enabled": "Show Koti in the sidebar"
         }

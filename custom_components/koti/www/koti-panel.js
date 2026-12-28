@@ -225,6 +225,7 @@ class KotiPanel extends HTMLElement {
     if (!HOME_CSS) { waiting.add(this); wait(this); }
     this._cfg = {};
     this._tab = "today";
+    this._fresh = true;  // just opened: the House tab comes first
     this._sig = "";
     this._runs = [];
     this._school = null;
@@ -287,6 +288,7 @@ class KotiPanel extends HTMLElement {
     if (this._tab === "house") this._tab = "today";
     if (this._power) { this._power.view.destroy(); this._power.box.remove(); this._power = null; }
     if (this._tab === "power") this._tab = "today";
+    this._fresh = this._tab === "today";
   }
 
   /* ---------- reading states ---------- */
@@ -393,9 +395,9 @@ class KotiPanel extends HTMLElement {
   }
 
   /* ---------- actions (the only services this page calls) ---------- */
-  async _call(domain, service, entity) {
+  async _call(domain, service, entity, data = {}) {
     try {
-      await this._hass.callService(domain, service, { entity_id: entity });
+      await this._hass.callService(domain, service, { ...data, entity_id: entity });
     } catch (err) {
       if (domain !== "switch") this._pending = null;
       this._say(`That did not work: ${(err && err.message) || err}`);
@@ -490,6 +492,13 @@ class KotiPanel extends HTMLElement {
   _moreInfo(entityId) {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  /* Koti opens on the house. Without a house file, or when it can't be read, it opens on Today. */
+  async _openFirst() {
+    this._fresh = false;
+    await this._showTab("house");
+    if (this._tab === "house" && !this._house && this.isConnected) this._showTab("today");
   }
 
   /* ---------- tabs showing the other apps' own pages ---------- */
@@ -625,6 +634,16 @@ class KotiPanel extends HTMLElement {
       if (msg.on === (st === "on")) return;
       this._chargerTap();
       this._say(msg.on ? "Turning the car charger on…" : "Turning the car charger off…");
+    } else if (msg.what === "heating") {
+      // only rooms chosen in the options, and only these three settings; "Normal" is Home Assistant's "home"
+      const label = { eco: "Eco", home: "Normal", boost: "Boost" }[["eco", "home", "boost"].find((m) => m === msg.mode)];
+      if (!label) return;
+      if (!(this._cfg.house_heating || []).includes(msg.id)) return no("Koti may not set that room's heating yet. Choose it under Settings, Devices & services, Koti, Configure.");
+      const st = this._st(msg.id);
+      if (!st || BAD.has(st.state)) return no("That room's heating is not answering.");
+      if (st.state === "off") return no("The heating is switched off there. Turn it on in the Heating tab first.");
+      if (!(st.attributes.preset_modes || []).includes(msg.mode)) return no(`That room has no ${label} setting.`);
+      if (st.attributes.preset_mode !== msg.mode) this._call("climate", "set_preset_mode", msg.id, { preset_mode: msg.mode });
     } else if (msg.what === "lights" && Array.isArray(msg.ids)) {
       const mine = new Set(this._cfg.house_controls || []);
       const chosen = [...new Set(msg.ids)].filter((id) => mine.has(id));
@@ -765,7 +784,7 @@ class KotiPanel extends HTMLElement {
   /* ---------- drawing ---------- */
   _render() {
     if (!this._hass || !HOME_CSS) return;
-    const root = this.shadowRoot;
+    const root = this.shadowRoot, first = this._fresh && this.isConnected;
     if (!root.getElementById("today")) {
       root.innerHTML = `<style>${HOME_CSS}${CSS}</style>
         <div class="bar">
@@ -783,6 +802,7 @@ class KotiPanel extends HTMLElement {
       root.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => this._showTab(b.dataset.tab)));
       root.getElementById("today").addEventListener("click", (ev) => this._click(ev));
     }
+    if (first) { this._openFirst(); return; }
     root.querySelectorAll(".tabs button").forEach((b) => {
       const tab = b.dataset.tab;
       b.setAttribute("aria-pressed", String(tab === this._tab));

@@ -1,4 +1,5 @@
-/* What the Today page says about the doors the kids' next games and practices, and today's calendar. Pure functions, so they
+/* What the Today page says about the doors, the kids' next games and practices, and today's calendar, and
+ * the day of history the House tab can replay. Pure functions, so they
  * can be tested without Home Assistant. */
 
 /* A chosen door sensor's reading. A sensor that is missing or not reporting is "offline":
@@ -108,4 +109,49 @@ export function todayEvents(lists, now = new Date()) {
     });
   });
   return out.sort((a, b) => b.allDay - a.allDay || a.at - b.at || a.title.localeCompare(b.title));
+}
+
+/* A day for the House tab to replay. The house page names what it wants: plain states, a few
+ * attributes of some, and 5-minute averages for busy meters. null means the question is not one Koti answers.
+ * Who moved where is left out on purpose, whatever the page asks for. */
+const MOVEMENT = ["motion", "occupancy", "presence", "moving"];
+const MAX_IDS = 100, MAX_SPAN = 26 * 3600000;  // a day has 25 hours when the clocks change
+
+export function pastAsk(msg, states = {}) {
+  const from = Number(msg && msg.from), to = Number(msg && msg.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > MAX_SPAN) return null;
+  const attrs = msg.attributes && typeof msg.attributes === "object" ? msg.attributes : {};
+  const ok = (id) => {
+    if (typeof id !== "string" || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(id) || /^(person|camera|image)\./.test(id)) return false;
+    const now = states[id];
+    return !!now && !MOVEMENT.includes((now.attributes || {}).device_class);
+  };
+  const list = (ids) => [...new Set(Array.isArray(ids) ? ids : [])].filter(ok).slice(0, MAX_IDS);
+  return {
+    from, to, states: list(msg.states), means: list(msg.means),
+    attributes: Object.fromEntries(list(Object.keys(attrs)).map((id) => [id, (Array.isArray(attrs[id]) ? attrs[id] : []).map(String)])),
+  };
+}
+
+/* Home Assistant's history rows as [time, state] or [time, state, chosen attributes], without repeats */
+export function pastRows(rows, names = []) {
+  const out = [];
+  let was = "";
+  (Array.isArray(rows) ? rows : []).forEach((r) => {
+    const t = r.lu !== undefined ? r.lu * 1000 : Date.parse(r.last_updated || r.last_changed);
+    if (!Number.isFinite(t)) return;
+    const row = [t, String(r.s ?? r.state)];
+    if (names.length) { const a = r.a || r.attributes || {}; row.push(Object.fromEntries(names.filter((n) => a[n] !== undefined).map((n) => [n, a[n]]))); }
+    const now = JSON.stringify(row.slice(1));
+    if (now !== was) out.push(row);
+    was = now;
+  });
+  return out;
+}
+
+/* 5-minute averages as [time, value], each at the start of its 5 minutes */
+export function pastMeans(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .map((r) => [typeof r.start === "number" ? r.start : Date.parse(r.start), r.mean])
+    .filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
 }

@@ -97,3 +97,12 @@ def test_the_door_can_be_locked_again_from_the_house_tab():
     """Only the Today page clears a finished lock command, so the House tab does it too."""
     does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell) {")
     assert "st === this._pending.want) this._pending = null" in does
+
+
+def test_a_past_day_is_only_read_and_goes_through_the_filter():
+    past = part("async _housePast(", "_sure(question, yes, then, tell) {")
+    assert "_call(" not in past and "callService" not in past
+    assert re.findall(r'type: "([^"]+)"', past) == ["history/history_during_period", "recorder/statistics_during_period"]
+    assert "pastAsk(msg, this._hass.states)" in past
+    # nothing the page names is used except through the filter
+    assert "msg.states" not in past and "msg.means" not in past and "msg.attributes" not in past

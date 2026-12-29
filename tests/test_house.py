@@ -74,14 +74,27 @@ def test_the_frame_only_sends_messages():
 
 
 def test_the_house_switches_only_chosen_lights_and_asks_before_unlocking():
-    does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell) {")
+    does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell = () => {}) {")
     assert "filter((id) => mine.has(id))" in does and "this._cfg.house_controls" in does
     assert '["light", "switch"].forEach((domain)' in does
     # opening the door and starting the heater happen only inside the question's answer
-    assert does.count("this._armed = Date.now()") == 1 and does.count("this._heatArmed = Date.now()") == 1
-    for line in does.splitlines():
-        if "Armed = " in line or "_armed = " in line:
-            assert "this._sure(" in line and "() => {" in line
+    assert does.count("this._askUnlock(tell)") == 1 and does.count("this._askHeater(tell)") == 1
+    assert '"unlock"' not in does and "unlock_script" not in does and "cfg.heater, " not in does
+    ask = part("_askUnlock(tell) {", "_heaterTap() {")
+    for block in ask.split("this._sure(")[1:]:
+        question, answer = block.split("() => {", 1)
+        assert "_call(" not in question and "_call(" in answer
+    assert ask.split("this._sure(")[0].count("_call(") == 0
+
+
+def test_only_the_question_unlocks_and_starts_the_heater():
+    ask = part("_askUnlock(tell) {", "_heaterTap() {")
+    rest = SCRIPT.replace(ask, "")
+    assert '"unlock"' not in rest.split("/* ---------- actions")[1].split("/* ---------- drawing")[0]
+    assert "this._cfg.unlock_script" in ask and "this._cfg.unlock_script" not in rest
+    assert '"turn_on", this._cfg.heater' in ask and '"turn_on", sw' not in rest
+    # the second half of a double tap must not press yes
+    assert "Date.now() - opened > 400" in part("_sure(question, yes, then, tell = () => {}) {", "_houseFull() {")
 
 
 async def test_only_lights_and_switches_can_be_chosen(hass, house_folder, entry, frontend):
@@ -116,14 +129,21 @@ def test_koti_opens_on_the_house_and_on_today_without_one():
 
 def test_the_door_can_be_locked_again_from_the_house_tab():
     """Only the Today page clears a finished lock command, so the House tab does it too."""
-    does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell) {")
+    does = part("_houseDo(house, msg, tell) {", "_sure(question, yes, then, tell = () => {}) {")
     assert "st === this._pending.want) this._pending = null" in does
 
 
 def test_a_past_day_is_only_read_and_goes_through_the_filter():
-    past = part("async _housePast(", "_sure(question, yes, then, tell) {")
+    past = part("async _housePast(", "_sure(question, yes, then, tell = () => {}) {")
     assert "_call(" not in past and "callService" not in past
     assert re.findall(r'type: "([^"]+)"', past) == ["history/history_during_period", "recorder/statistics_during_period"]
     assert "pastAsk(msg, this._hass.states)" in past
     # nothing the page names is used except through the filter
     assert "msg.states" not in past and "msg.means" not in past and "msg.attributes" not in past
+
+
+def test_only_a_house_that_asks_gets_the_whole_phone_screen():
+    """An older house file has no pull-up panel: its buttons would end up under the tabs."""
+    full = part("_houseFull() {", "/* The drawing stops while another tab is open")
+    assert "house && house.full && this._narrow && this._tab === \"house\"" in full
+    assert SCRIPT.count("house.full = true") == 1 and 'msg.koti === "full"' in SCRIPT

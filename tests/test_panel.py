@@ -123,9 +123,10 @@ def test_script_only_calls_its_allowed_services():
     assert sorted(calls) == sorted([
         '"script", "turn_on", this._cfg.unlock_script',
         '"script", "turn_on", this._cfg.relock_script',
-        '"lock", "unlock", lock',
+        '"lock", "unlock", this._cfg.lock',
         '"lock", "lock", lock',
-        '"switch", this._val(sw) === "on" ? "turn_off" : "turn_on", sw',
+        '"switch", "turn_off", sw',
+        '"switch", "turn_on", this._cfg.heater',
         '"switch", this._val(plug) === "on" ? "turn_off" : "turn_on", plug',
         'domain, msg.on === true ? "turn_on" : "turn_off", some',
         '"climate", "set_preset_mode", msg.id, { preset_mode: msg.mode }',
@@ -227,11 +228,11 @@ def test_the_shared_style_is_the_agreed_copy():
     assert hashlib.sha256(HOME_CSS.read_bytes()).hexdigest() == HOME_CSS_SHA256
 
 
-def test_failed_commands_are_reported_and_heating_takes_two_taps():
+def test_failed_commands_are_reported_and_heating_is_asked_first():
     call = SCRIPT[SCRIPT.index("async _call("):SCRIPT.index("_say(text)")]
     assert "catch (err)" in call and "this._say(" in call
     heater = SCRIPT[SCRIPT.index("_heaterTap() {"):SCRIPT.index("_moreInfo(")]
-    assert "this._heatArmed >= 4000" in heater
+    assert "else this._askHeater();" in heater and "turn_on" not in heater.replace('"turn_off" : "turn_on", plug', "")
 
 
 def test_each_tab_has_its_own_box():

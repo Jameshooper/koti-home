@@ -14,28 +14,30 @@ Koti opens on the **House** tab. If there is no house file yet, it opens on **To
 **Today**
 - A headline that says how things are: "Home is secure. Power is cheap until 14:15."
 - Outdoor and indoor temperature.
-- **Front door**: locked or not, back door, lock battery. Tap twice to unlock (it runs your
+- **Front door**: locked or not, back door, lock battery. Tap to unlock: Koti asks first (it runs your
   timed-unlock script if you chose one), tap once to lock. A door sensor that stops reporting
   is shown as offline, and the page then never says the home is secure.
-- **Today at home**: a timeline of today's spot price, with the cheaper-than-average hours
+- **Today at home**: a timeline of today's spot price, from zero, with the hours below the month's average
   shaded, the car heater runs, the school day and the nightly auto-lock time.
-- **Car**: battery, electric range, fuel, cost this month, and Heat car now (tap twice) / Stop heating.
+- **Car**: battery, electric range, fuel, cost this month, and Heat car now (asks first) / Stop heating.
 - **Power**: (tap it to open the Power tab) what you pay now, spot price, kWh this month, last month's cost, and how long
-  power stays cheap (or when it gets cheaper).
+  power stays cheap, when it gets cheap, or the cheapest time left today.
 - **School**: each child's next lesson and how many Wilma items need a look. Tap a child for
   the details.
 - **Today's calendar**: today's entries from the calendars you choose, all-day ones first. Games and practices
   from myclub are left out, as they have their own card. Everyone who can open Koti sees this card.
+  From 20:00 it shows tomorrow too.
 - **Next games and practices**: each child's next practice and next game, labelled as such, from myclub
   (needs the maiklubi app's Games page).
-- **Dinner tonight** and the next three evenings, from the Ruoka app's dinner menu.
+- **Dinner tonight** and the planned dishes of the next three evenings, from the Ruoka app's dinner menu.
+- Dinner and School shrink to one line when there is nothing to show.
 - **Sous vide**, only while the cooker runs: core and water temperature, time left and
   pasteurisation progress. It is read-only; Ruoka and its automations run the cook.
 - **Who's home**.
 
 **Power** charts your electricity in 15-minute steps, one day at a time. Step between days
 with the arrows (or swipe at full zoom), pinch or scroll to zoom in to two hours, and tap a
-bar for its kWh and kW. Bars in cheaper-than-average hours are green. If you choose big
+bar for its kWh and kW. Bars are green when the price is below that month's average, the same rule as on Today. If you choose big
 appliances in the options (power sensors; "counts as running above" is 300 W by default), a
 lane under the chart shows a dot where each one started and a line for how long it ran, and the
 bar details say what was "on at the same time". It never says an appliance caused the usage.
@@ -65,6 +67,9 @@ or `{koti: "do", what: "heating", id, mode}` (mode is `eco`, `home` or `boost`, 
 end a boost, that is up to your heating). When a charger is chosen, Koti
 sends `{koti: "charger", state, watts}` each time it changes. Koti checks each one, and unlocking, starting the heater and
 switching more than 8 lights ask you first. `{koti: "undo"}` comes back when nothing was done.
+
+A house file with its own pull-up panel can send `{koti: "full"}`. On a phone it then gets the whole screen, and
+`{koti: "inset", bottom}` says how many pixels at the bottom the tabs cover.
 
 The page can also replay a past day. It sends `{koti: "past", id, from, to, states, attributes, means}`: times in
 milliseconds (at most 26 hours apart), a list of entities, `{entity: [attribute names]}` for the few that need them, and

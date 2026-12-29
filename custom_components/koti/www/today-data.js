@@ -10,7 +10,7 @@ export function sensorState(entityId, state) {
   return state.state === "on" ? "open" : state.state === "off" ? "shut" : "offline";
 }
 
-export function doorState({ hasLock, lock, front, back, waiting = "", armed = false }) {
+export function doorState({ hasLock, lock, front, back, waiting = "" }) {
   const offline = [front === "offline" ? "Front door" : "", back === "offline" ? "Back door" : ""].filter(Boolean);
   let cls = "", icon = "lock", title = "Front door locked";
   if (!hasLock) {
@@ -36,7 +36,7 @@ export function doorState({ hasLock, lock, front, back, waiting = "", armed = fa
   }
   if (hasLock) {
     if (waiting) parts.push("Waiting for the lock");
-    else if (lock === "locked") parts.push(armed ? "Tap again to unlock" : "Tap twice to unlock");
+    else if (lock === "locked") parts.push("Tap to unlock");
     else if (lock === "unlocked" || lock === "open") parts.push("Tap to lock");
   }
 
@@ -48,6 +48,27 @@ export function doorState({ hasLock, lock, front, back, waiting = "", armed = fa
     else headline = offline.length > 1 ? "Door sensors are offline." : `${offline[0]} sensor is offline.`;
   }
   return { cls, icon, title, parts, secure, headline };
+}
+
+/* What to say about today's price. prices: today's spot prices, evenly spread over the day; avg: the line
+ * between cheap and not (the month's average); hour: the time now, in hours.
+ * until: cheap from now until this hour. from: cheap again from this hour. low: when no hour below the
+ * average is left, the cheapest one still to come, if it is clearly cheaper than now. */
+export function priceOutlook({ prices = [], price = null, avg = null, hour = 0 }) {
+  const step = prices.length ? 24 / prices.length : 1;
+  const i = prices.length ? Math.min(prices.length - 1, Math.floor(hour / step)) : 0;
+  const now = prices.length ? prices[i] : price;
+  const line = avg ?? (prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : null);
+  const out = { now, avg: line, cheap: now !== null && line !== null && now < line, until: null, from: null, low: null };
+  if (!prices.length || line === null) return out;
+  let j = i;
+  if (out.cheap) { while (j < prices.length && prices[j] < line) j++; out.until = j * step; return out; }
+  while (j < prices.length && prices[j] >= line) j++;
+  if (j < prices.length) { out.from = j * step; return out; }
+  let best = i;
+  for (let k = i + 1; k < prices.length; k++) if (prices[k] < prices[best]) best = k;
+  if (prices[best] < now * 0.95) out.low = { hour: best * step, price: prices[best] };
+  return out;
 }
 
 /* Times come from myclub as local wall-clock time ("2027-01-16T09:30:00"), the house's own. */

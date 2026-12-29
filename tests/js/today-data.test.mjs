@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans } from "../../custom_components/koti/www/today-data.js";
+import { doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook } from "../../custom_components/koti/www/today-data.js";
 
 const base = { hasLock: true, lock: "locked", front: "shut", back: "shut" };
 
@@ -9,7 +9,7 @@ test("locked with both doors shut is secure", () => {
   assert.equal(d.secure, true);
   assert.equal(d.headline, "Home is secure.");
   assert.equal(d.title, "Front door locked");
-  assert.deepEqual(d.parts, ["Back door shut", "Tap twice to unlock"]);
+  assert.deepEqual(d.parts, ["Back door shut", "Tap to unlock"]);
 });
 
 test("an offline front sensor is never called secure", () => {
@@ -43,7 +43,7 @@ test("an open door beats an offline sensor", () => {
 test("sensors that were not chosen are not mentioned", () => {
   const d = doorState({ hasLock: true, lock: "locked", front: null, back: null });
   assert.equal(d.secure, true);
-  assert.deepEqual(d.parts, ["Tap twice to unlock"]);
+  assert.deepEqual(d.parts, ["Tap to unlock"]);
 });
 
 test("lock states", () => {
@@ -51,7 +51,6 @@ test("lock states", () => {
   assert.equal(doorState({ ...base, lock: "jammed" }).cls, "alert");
   assert.equal(doorState({ ...base, lock: null }).headline, "Lock offline.");
   assert.equal(doorState({ ...base, waiting: "Unlocking…" }).title, "Unlocking…");
-  assert.ok(doorState({ ...base, armed: true }).parts.includes("Tap again to unlock"));
   // Mid-command the page must not promise anything
   assert.equal(doorState({ ...base, waiting: "Unlocking…" }).secure, false);
 });
@@ -165,4 +164,22 @@ test("history rows lose repeats and unasked attributes", () => {
 test("averages keep only real numbers", () => {
   assert.deepEqual(pastMeans([{ start: 5, mean: 1.5 }, { start: 6, mean: null }]), [[5, 1.5]]);
   assert.deepEqual(pastMeans(undefined), []);
+});
+
+test("priceOutlook: cheap until, cheap from, and the cheapest hour still to come", () => {
+  const flat = (v) => Array(24).fill(v);
+  const evening = flat(12); evening[17] = 16; evening[23] = 10;
+  // Nothing below the average is left, but the price does fall: never say there is nothing cheaper
+  const late = priceOutlook({ prices: evening, avg: 8, hour: 17.3 });
+  assert.deepEqual([late.now, late.cheap, late.from, late.low], [16, false, null, { hour: 23, price: 10 }]);
+  assert.equal(priceOutlook({ prices: flat(12), avg: 8, hour: 20 }).low, null);
+  const dip = flat(12); dip[21] = 5;
+  assert.equal(priceOutlook({ prices: dip, avg: 8, hour: 17 }).from, 21);
+  assert.equal(priceOutlook({ prices: dip, avg: 8, hour: 21.5 }).until, 22);
+  assert.equal(priceOutlook({ prices: flat(5), avg: 8, hour: 3 }).until, 24);
+  // quarter-hours, no average chosen, and no prices at all
+  const q = Array.from({ length: 96 }, (_, i) => i);
+  assert.equal(priceOutlook({ prices: q, hour: 6.25 }).now, 25);
+  assert.equal(priceOutlook({ prices: q, hour: 6.25 }).until, 12);
+  assert.deepEqual(priceOutlook({ price: 7, avg: 8, hour: 5 }), { now: 7, avg: 8, cheap: true, until: null, from: null, low: null });
 });

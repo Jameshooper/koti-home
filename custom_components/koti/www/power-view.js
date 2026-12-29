@@ -32,11 +32,10 @@ const CSS = `
 .pv-chart .pv-note { fill: var(--k-ink); font-size: 12px; }
 .pv-info { min-height: 44px; padding: 6px 4px; color: var(--k-ink); font-size: 14px; }
 .pv-info span { color: var(--k-muted); }
-.pv-legend { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 2px 8px; }
-.pv-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
-  background: var(--k-soft); font-size: 13px; }
-.pv-chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.pv-chip.off { opacity: .5; }
+.pv-legend { display: flex; gap: 4px 16px; flex-wrap: wrap; padding: 2px 4px 8px; font-size: 13px; color: var(--k-muted); }
+.pv-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 6px; }
+.pv-sofar { flex-basis: 100%; font-size: 14px; }
+.pv-head button:disabled { opacity: .45; cursor: default; }
 .pv-zoom { display: flex; gap: 8px; justify-content: flex-end; padding: 0 2px 4px; }
 .pv-msg { text-align: center; color: var(--k-muted); padding: 36px 12px; }
 .pv-msg b { display: block; color: var(--k-ink); font-size: 18px; margin-bottom: 4px; }
@@ -116,11 +115,42 @@ export function createPowerView(root, ctx) {
     return out;
   }
 
+  /* { hours: price by hour, quarters: today's own quarter-hours, line: below this a price is cheap, month: whether
+   * the line is the month's average }. The line is the one the Today page uses, so "cheap" means the same there. */
   async function fetchPrices(day) {
     const id = cfg().price, hass = ctx().hass;
     if (!id) return null;
-    const unit = (hass.states[id] && hass.states[id].attributes.unit_of_measurement) || "";
-    const scale = /c|snt/i.test(unit) ? 1 : 100;
+    const hours = await fetchHours(day), today = day === localParts(Date.now()).day, { from, to } = dayBounds(day);
+    const scale = scaleOf(id), a = today && hass.states[id] && (hass.states[id].attributes.today || hass.states[id].attributes.raw_today);
+    let quarters = Array.isArray(a) ? a.map((x) => parseFloat(typeof x === "object" && x ? x.value ?? x.price : x) * scale) : null;
+    if (quarters && (quarters.length !== (to - from) / QUARTER || !quarters.every(Number.isFinite))) quarters = null;
+    let line = null;
+    const avg = cfg().price_average && hass.states[cfg().price_average] ? parseFloat(hass.states[cfg().price_average].state) : NaN;
+    if (day.slice(0, 7) === localParts(Date.now()).day.slice(0, 7)) { if (Number.isFinite(avg)) line = avg * scale; }
+    else {
+      try {
+        const [y, m] = day.split("-").map(Number), next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+        const res = await hass.callWS({
+          type: "recorder/statistics_during_period", start_time: new Date(dayBounds(`${day.slice(0, 7)}-01`).from).toISOString(),
+          end_time: new Date(dayBounds(next).from).toISOString(), statistic_ids: [id], period: "month", types: ["mean"],
+        });
+        const row = (res[id] || [])[0];
+        if (row && Number.isFinite(row.mean)) line = row.mean * scale;
+      } catch (e) { /* the day's own average then */ }
+    }
+    const month = line !== null;
+    if (!month) {
+      const own = quarters || (hours ? [...hours.values()] : []);
+      if (own.length) line = own.reduce((p, q) => p + q, 0) / own.length;
+    }
+    return { hours, quarters, line, month };
+  }
+
+  const scaleOf = (id) => { const s = ctx().hass.states[id]; return /c|snt/i.test((s && s.attributes.unit_of_measurement) || "") ? 1 : 100; };
+
+  async function fetchHours(day) {
+    const id = cfg().price, hass = ctx().hass;
+    const scale = scaleOf(id);
     const { from, to } = dayBounds(day);
     try {
       const res = await hass.callWS({
@@ -167,6 +197,7 @@ export function createPowerView(root, ctx) {
     const l = lang(), bounds = dayBounds(state.day);
     if (!state.win || state.win.from < bounds.from || state.win.to > bounds.to) state.win = { from: bounds.from, to: bounds.to };
     q(".pv-day").textContent = dayTitle(state.day, l);
+    q('[data-pv="next"]').disabled = q(".pv-today").disabled = isToday();
     const data = state.cache.get(state.day), msg = q(".pv-msg"), card = q(".pv-card"), stats = q(".pv-stats");
     if (!data) {
       msg.hidden = false; card.hidden = true; stats.innerHTML = "";
@@ -186,15 +217,17 @@ export function createPowerView(root, ctx) {
       return;
     }
     msg.hidden = true; card.hidden = false;
-    const prices = state.priceCache.get(state.day) || null, charges = cfg().kwh_charges || 0;
+    const price = state.priceCache.get(state.day) || {}, prices = price.hours || null, charges = cfg().kwh_charges || 0;
     const s = dayStats(bars, prices, charges);
     stats.innerHTML = `<span><b>${fmt(s.kwh, 1, l)}</b> kWh</span>${s.cost !== null ? `<span>≈ <b>€${fmt(s.cost, 2, l)}</b></span>` : ""}`
       + (s.peak ? `<span>Peak <b>${fmt(s.peak.kw, 1, l)}</b> kW at ${hhmm(s.peak.t)}</span>` : "");
-    const avg = s.avgPrice;
+    if (isToday() && lastReadingEnd !== null && lastReadingEnd < now) stats.innerHTML += `<span class="pv-sofar">So far, up to ${hhmm(lastReadingEnd)}</span>`;
+    const priceAt = (t) => price.quarters ? price.quarters[Math.floor((t - bounds.from) / QUARTER)] : prices ? prices.get(t - (t % HOUR)) : undefined;
+    const isCheap = (t) => { const p = priceAt(t); return p !== undefined && price.line !== null && price.line !== undefined && p < price.line; };
 
     // Geometry
     const W = Math.max(280, state.width), H = 200, pad = { l: 34, r: 8, t: 16, b: 22 };
-    const devIds = cfg().power_devices || [], lanes = Math.min(devIds.length, 4), laneH = 16;
+    const devIds = cfg().power_devices || [], lanes = devIds.length, laneH = 32;
     const total = H + (lanes ? lanes * laneH + 8 : 0);
     const { from, to } = state.win, span = to - from, plotW = W - pad.l - pad.r;
     const x = (t) => pad.l + ((t - from) / span) * plotW;
@@ -213,7 +246,7 @@ export function createPowerView(root, ctx) {
     g += `<text x="2" y="9" font-size="10">kW</text><g clip-path="url(#pv-clip)">`;
     for (const b of vis) {
       if (b.kw === null) continue;
-      const cheap = avg !== null && prices && prices.get(b.t - (b.t % HOUR)) !== undefined && prices.get(b.t - (b.t % HOUR)) < avg;
+      const cheap = isCheap(b.t);
       const bx = x(b.t), by = y(b.kw), bh = Math.max(0.5, y(0) - by);
       const sel = state.sel === b.t ? ' stroke="var(--k-ink)" stroke-width="1.5"' : "";
       g += b.hourly
@@ -240,15 +273,16 @@ export function createPowerView(root, ctx) {
     }
     // device lane
     const runs = state.runsCache.get(state.day) || {};
+    const names = (id) => esc(String((ctx().hass.states[id] && ctx().hass.states[id].attributes.friendly_name) || id).replace(/\s+power$/i, ""));
     const colour = (i) => `var(--pv-d${i % 5})`;
     if (lanes) {
       g += `<g clip-path="url(#pv-clip)">`;
       for (let k = 0; k < lanes; k++) {
-        const gy = H + 4 + k * laneH + laneH / 2;
+        const gy = H + 4 + k * laneH + 24;
         g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${gy}" y2="${gy}" stroke="var(--k-line)" stroke-dasharray="2 4"/>`;
       }
       devIds.forEach((id, i) => {
-        const ly = H + 4 + (i % lanes) * laneH + laneH / 2, r = (runs[id] || {}).runs || [];
+        const ly = H + 4 + i * laneH + 24, r = (runs[id] || {}).runs || [];
         for (const [a, b] of r) {
           if (b < from || a > to) continue;
           g += `<line x1="${x(Math.max(a, from))}" x2="${x(Math.min(b, to))}" y1="${ly}" y2="${ly}" stroke="${colour(i)}" stroke-width="4" stroke-linecap="round"/>`;
@@ -256,17 +290,17 @@ export function createPowerView(root, ctx) {
         }
       });
       g += "</g>";
+      devIds.forEach((id, i) => {
+        const { runs: r = [], ok } = runs[id] || {};
+        g += `<text class="pv-note" x="${pad.l}" y="${H + 4 + i * laneH + 14}">${names(id)} <tspan fill="var(--k-muted)">${!ok ? "no reading" : r.length ? `${r.length} ${r.length === 1 ? "run" : "runs"}` : "not used"}</tspan></text>`;
+      });
     }
     chart.innerHTML = `<svg viewBox="0 0 ${W} ${total}" aria-hidden="true">${g}</svg>`;
     chart.setAttribute("aria-label", `Electricity use ${dayTitle(state.day, l)}: ${fmt(s.kwh, 1, l)} kWh`);
 
     // legend, info, screen-reader summary
-    q(".pv-legend").innerHTML = devIds.map((id, i) => {
-      const st = ctx().hass.states[id], name = String((st && st.attributes.friendly_name) || id).replace(/\s+power$/i, "");
-      const n = ((runs[id] || {}).runs || []).length, ok = (runs[id] || {}).ok;
-      return `<span class="pv-chip${ok ? "" : " off"}"><i style="background:${colour(i)}"></i>${esc(name)}${ok ? ` · ${n}×` : ""}</span>`;
-    }).join("");
-    const names = (id) => esc(String((ctx().hass.states[id] && ctx().hass.states[id].attributes.friendly_name) || id).replace(/\s+power$/i, ""));
+    q(".pv-legend").innerHTML = price.line === null || price.line === undefined ? "" :
+      `<span><i style="background:var(--pv-cheap)"></i>Below the ${price.month ? "month" : "day"}'s average price, ${fmt(price.line, 2, l)} c</span><span><i style="background:var(--pv-bar)"></i>Above it</span>`;
     const sb = state.sel === null ? null : bars.find((b) => b.t === state.sel);
     if (sb) {
       const on = devicesAt(Object.fromEntries(devIds.map((id) => [id, (runs[id] || {}).runs || []])), sb.t, sb.t + QUARTER);
@@ -279,7 +313,8 @@ export function createPowerView(root, ctx) {
         + (bars.some((b) => b.hourly) ? " Hatched bars: the meter gave one value per hour then (before 15 Dec), shown flat." : "")
         + (isToday() && lastReadingEnd !== null && lastReadingEnd < now ? ` Hatched area: waiting for meter data (about ${Math.round(hoursBehind)} h behind).` : "") + "</span>";
     }
-    q(".pv-sr").textContent = `${dayTitle(state.day, l)}: ${fmt(s.kwh, 1, l)} kWh` + (s.peak ? `, peak ${fmt(s.peak.kw, 1, l)} kW at ${hhmm(s.peak.t)}` : "");
+    q(".pv-sr").textContent = `${dayTitle(state.day, l)}: ${fmt(s.kwh, 1, l)} kWh` + (s.peak ? `, peak ${fmt(s.peak.kw, 1, l)} kW at ${hhmm(s.peak.t)}` : "")
+      + devIds.map((id) => { const r = (runs[id] || {}).runs || []; return r.length ? `. ${String((ctx().hass.states[id] && ctx().hass.states[id].attributes.friendly_name) || id).replace(/\s+power$/i, "")} on at ${r.map(([a]) => hhmm(a)).join(", ")}` : ""; }).join("");
   }
 
   /* ---------- actions ---------- */

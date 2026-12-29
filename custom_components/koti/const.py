@@ -60,6 +60,10 @@ CONF_FOOD_APP = "food_app"
 # House (the 3D page): what it may switch on and off
 CONF_HOUSE_CONTROLS = "house_controls"
 CONF_HOUSE_HEATING = "house_heating"
+# The robot hoover, and the scripts that clean a room each. Scripts, so that each home can keep the
+# hoover away from its own cat bowls and cables; a plain "clean this room" would drive over them.
+CONF_ROBOT = "robot"
+CONF_ROBOT_SCRIPTS = "robot_scripts"
 
 CONF_PANEL_ENABLED = "panel_enabled"
 

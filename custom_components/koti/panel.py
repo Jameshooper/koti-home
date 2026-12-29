@@ -29,6 +29,8 @@ from .const import (
     CONF_HEATER,
     CONF_HOUSE_CONTROLS,
     CONF_HOUSE_HEATING,
+    CONF_ROBOT,
+    CONF_ROBOT_SCRIPTS,
     CONF_KWH_CHARGES,
     CONF_POWER_DEVICES,
     CONF_POWER_ON_WATTS,
@@ -90,6 +92,10 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
     heating = [c for c in options.get(CONF_HOUSE_HEATING) or [] if is_entity_id(c, "climate")]
     if heating:
         config["house_heating"] = list(dict.fromkeys(heating))
+    if is_entity_id(options.get(CONF_ROBOT), "vacuum"):
+        config["robot"] = options[CONF_ROBOT]
+        scripts = [r for r in options.get(CONF_ROBOT_SCRIPTS) or [] if is_entity_id(r, "script")]
+        config["robot_scripts"] = list(dict.fromkeys(scripts))
     lock_time = options.get(CONF_LOCK_TIME)
     if is_time(lock_time):
         config["lock_time"] = lock_time

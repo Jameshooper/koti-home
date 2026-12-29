@@ -282,6 +282,7 @@ class KotiPanel extends HTMLElement {
     Object.values(this._embeds).forEach((el) => { if (el && el.tagName) el.hass = h; });
     if (this._power && this._tab === "power") this._power.view.update();
     this._tellCharger();
+    this._tellRobot();
     if (!HOME_CSS) return;  // set again when the look has loaded
     this._render();
     this._load();
@@ -528,6 +529,18 @@ class KotiPanel extends HTMLElement {
     house.frame.contentWindow.postMessage(now, "*");
   }
 
+  /* Tell the house page which cleaning scripts it may offer, by the names they have in Home Assistant */
+  _tellRobot() {
+    const house = this._house;
+    if (!house || !house.asked || !this._cfg.robot || !house.frame.contentWindow) return;
+    const rooms = (this._cfg.robot_scripts || []).filter((id) => this._st(id))
+      .map((id) => ({ id, name: String(this._st(id).attributes.friendly_name || id) }));
+    const sig = JSON.stringify(rooms);
+    if (sig === house.robot) return;
+    house.robot = sig;
+    house.frame.contentWindow.postMessage({ koti: "robot", rooms }, "*");
+  }
+
   _moreInfo(entityId) {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
@@ -641,6 +654,7 @@ class KotiPanel extends HTMLElement {
     house.asked = true;
     this._houseAwake();
     this._tellCharger();
+    this._tellRobot();
     try {
       const unsub = await this._hass.connection.subscribeMessage(
         (ev) => tell(ev && ev.result !== undefined ? { koti: "data", result: ev.result } : { koti: "error" }),
@@ -675,6 +689,15 @@ class KotiPanel extends HTMLElement {
       if (msg.on === (st === "on")) return;
       this._chargerTap();
       this._say(msg.on ? "Turning the car charger on…" : "Turning the car charger off…");
+    } else if (msg.what === "robot") {
+      // a chosen cleaning script, or one of three plain orders; nothing else the page may name
+      const st = this._val(this._cfg.robot);
+      if (!this._cfg.robot || !st) return no("The hoover is not answering.");
+      const order = { pause: "pause", start: "start", home: "return_to_base" }[["pause", "start", "home"].find((g) => g === msg.go)];
+      if (order) { this._call("vacuum", order, this._cfg.robot); return; }
+      if (!(this._cfg.robot_scripts || []).includes(msg.run)) return no("Koti may not run that. Choose it under Settings, Devices & services, Koti, Configure.");
+      if (!["docked", "idle"].includes(st)) return no("The hoover is busy. Send it home first.");
+      this._call("script", "turn_on", msg.run);
     } else if (msg.what === "heating") {
       // only rooms chosen in the options, and only these three settings; "Normal" is Home Assistant's "home"
       const label = { eco: "Eco", home: "Normal", boost: "Boost" }[["eco", "home", "boost"].find((m) => m === msg.mode)];

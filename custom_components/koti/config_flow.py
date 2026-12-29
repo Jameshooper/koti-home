@@ -32,6 +32,8 @@ from .const import (
     CONF_HEATER_STATUS,
     CONF_HOUSE_CONTROLS,
     CONF_HOUSE_HEATING,
+    CONF_ROBOT,
+    CONF_ROBOT_SCRIPTS,
     CONF_INDOOR,
     CONF_LOCK,
     CONF_LOCK_BATTERY,
@@ -135,6 +137,10 @@ def _schema(hass: HomeAssistant, values: dict[str, Any], with_panel_toggle: bool
     )
     fields[vol.Optional(CONF_HOUSE_HEATING, default=values.get(CONF_HOUSE_HEATING) or [])] = _entity(
         "climate", multiple=True
+    )
+    fields[vol.Optional(CONF_ROBOT, description={"suggested_value": values.get(CONF_ROBOT)})] = _entity("vacuum")
+    fields[vol.Optional(CONF_ROBOT_SCRIPTS, default=values.get(CONF_ROBOT_SCRIPTS) or [])] = _entity(
+        "script", multiple=True
     )
     fields[vol.Optional(CONF_FOOD_APP, description={"suggested_value": values.get(CONF_FOOD_APP)})] = (
         selector.TextSelector()

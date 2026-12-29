@@ -130,6 +130,8 @@ def test_script_only_calls_its_allowed_services():
         '"switch", this._val(plug) === "on" ? "turn_off" : "turn_on", plug',
         'domain, msg.on === true ? "turn_on" : "turn_off", some',
         '"climate", "set_preset_mode", msg.id, { preset_mode: msg.mode }',
+        '"vacuum", order, this._cfg.robot',
+        '"script", "turn_on", msg.run',
     ]), calls
     assert "const lock = this._cfg.lock;" in SCRIPT and "const sw = this._cfg.heater;" in SCRIPT
     assert "const plug = this._cfg.charger;" in SCRIPT

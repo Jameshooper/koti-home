@@ -147,3 +147,21 @@ def test_only_a_house_that_asks_gets_the_whole_phone_screen():
     full = part("_houseFull() {", "/* The drawing stops while another tab is open")
     assert "house && house.full && this._narrow && this._tab === \"house\"" in full
     assert SCRIPT.count("house.full = true") == 1 and 'msg.koti === "full"' in SCRIPT
+
+
+async def test_the_hoover_reaches_the_page_only_with_scripts_that_were_chosen(hass, house_folder, entry, frontend):
+    add, _ = frontend
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "robot": "vacuum.robo",
+        "robot_scripts": ["script.clean_kitchen", "script.clean_kitchen", "lock.front", "script.a;b"],
+    })
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    config = add.await_args.kwargs["config"]
+    assert (config["robot"], config["robot_scripts"]) == ("vacuum.robo", ["script.clean_kitchen"])
+
+
+def test_the_house_runs_only_chosen_cleaning_scripts():
+    does = part('msg.what === "robot"', 'msg.what === "heating"')
+    assert "(this._cfg.robot_scripts || []).includes(msg.run)" in does
+    assert '["pause", "start", "home"].find((g) => g === msg.go)' in does
+    assert does.index(".includes(msg.run)") < does.index('"turn_on", msg.run')

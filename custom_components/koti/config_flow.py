@@ -11,7 +11,9 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_BACK_DOOR,
+    CONF_BACK_PICTURE,
     CONF_CALENDARS,
+    CONF_CAMERA_SCRIPT,
     CONF_CAR_BATTERY,
     CONF_CAR_COST,
     CONF_CAR_FUEL,
@@ -30,6 +32,7 @@ from .const import (
     CONF_COST_LAST_MONTH,
     CONF_ENERGY_MONTH,
     CONF_FRONT_DOOR,
+    CONF_FRONT_PICTURE,
     CONF_HEATER,
     CONF_HEATER_STATUS,
     CONF_HOUSE_CONTROLS,
@@ -101,6 +104,9 @@ _FIELDS: list[tuple[str, str, dict[str, Any]]] = [
     (CONF_DISHWASHER_DOOR, "binary_sensor", {}),
     (CONF_WASHER, "sensor", {}),
     (CONF_WASHER_EMPTIED, "input_button", {}),
+    (CONF_CAMERA_SCRIPT, "script", {}),
+    (CONF_FRONT_PICTURE, "input_text", {}),
+    (CONF_BACK_PICTURE, "input_text", {}),
 ]
 
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords } from "../../custom_components/koti/www/today-data.js";
+import { doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords, readPicture, pictureWords, isNews } from "../../custom_components/koti/www/today-data.js";
 
 const base = { hasLock: true, lock: "locked", front: "shut", back: "shut" };
 
@@ -227,4 +227,23 @@ test("finishedWords names the day when it was not today", () => {
   assert.equal(finishedWords(at(30, 0, 28), now), "Finished 00:28");
   assert.equal(finishedWords(at(29, 22, 17), now), "Finished yesterday 22:17");
   assert.equal(finishedWords(at(28, 9, 5), now), "Finished Monday 09:05");
+});
+
+test("a camera's text helper: where, when and why, and nothing else gets through", () => {
+  const pic = readPicture("koti/front.jpg|2026-12-30T11:10:05+02:00|motion");
+  assert.deepEqual(pic, { path: "koti/front.jpg", at: Date.parse("2026-12-30T09:10:05Z"), motion: true });
+  assert.equal(readPicture("koti/back.jpg|2026-12-30T11:10:05+02:00|taken").motion, false);
+  for (const bad of ["", "unknown", null, "koti/front.jpg", "../secrets.jpg|2026-12-30T11:10:05+02:00|motion", "/etc/x.jpg|2026-12-30T11:10:05+02:00|motion",
+    "koti/a b.jpg|2026-12-30T11:10:05+02:00|x", "koti/front.html|2026-12-30T11:10:05+02:00|x", "koti/front.jpg|soon|motion"]) assert.equal(readPicture(bad), null, bad);
+});
+
+test("picture words, and what pops up", () => {
+  const now = new Date(2026, 11, 30, 11, 15), at = new Date(2026, 11, 30, 11, 10).getTime();
+  assert.equal(pictureWords({ at, motion: true }, now), "Motion 11:10");
+  assert.equal(pictureWords({ at: at - 86400000, motion: false }, now), "Taken yesterday 11:10");
+  assert.equal(isNews({ at, motion: true }, 0, +now), true);
+  assert.equal(isNews({ at, motion: true }, at, +now), false);
+  assert.equal(isNews({ at, motion: false }, 0, +now), false);
+  assert.equal(isNews({ at: at - 600000, motion: true }, 0, +now), false);
+  assert.equal(isNews(null, 0, +now), false);
 });

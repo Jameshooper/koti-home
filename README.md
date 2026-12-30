@@ -20,6 +20,9 @@ Koti opens on the **House** tab. If there is no house file yet, it opens on **To
 - **Needs emptying**: the dishwasher or washing machine, once a run has finished, with the time. The dishwasher's
   message goes away when its door is opened; the washing machine's when someone taps Emptied (an `input_button`
   helper, so it goes away on every phone) or when its next run starts. It is read from the last three days of history.
+- **Cameras**: the newest picture from the front and the back, and Take snapshots. A script of yours takes the
+  pictures into the media folder and writes `koti/front.jpg|2026-12-30T11:10:05+02:00|motion` in a text helper for each
+  camera (`motion` or `taken`). After motion the front picture also pops up on every tab for ten minutes.
 - **Today at home**: a timeline of today's spot price, from zero, with the hours below the month's average
   shaded, the car heater runs, the school day and the nightly auto-lock time.
 - **Car**: battery, electric range, fuel, cost this month, and Heat car now (asks first) / Stop heating.
@@ -105,7 +108,8 @@ The page runs inside Home Assistant's own page with your normal login. It has no
 port or password of its own. It is handed only the entities you choose, and the only
 actions it can take are: lock and unlock the chosen lock, run the chosen unlock script, and
 turn the chosen car heater and car charger switches on or off, and turn the lights and switches chosen for the House
-tab on or off, and run the cleaning scripts chosen for the robot hoover or pause it and send it home, and press the chosen "washing machine emptied" button. The sous vide cooker is only shown. The Food
+tab on or off, and run the cleaning scripts chosen for the robot hoover or pause it and send it home, press the chosen "washing machine emptied" button, and run the chosen camera script. Pictures are shown
+through Home Assistant's own signed links, for people who are logged in. The sous vide cooker is only shown. The Food
 tab asks the Supervisor for the chosen app's ingress page and nothing else. The House tab runs
 your file in a sandboxed frame with no network access: it can read states through one template, read one past day of history at a time
 (never motion sensors) and ask Koti to switch only the lights and switches chosen in the options, the door, the heater and the charger.
@@ -143,6 +147,7 @@ show. Everything is optional. For example:
 | Pasteurisation progress / time left | `sensor.pasteurisation_kill_progress` / `sensor.pasteurisation_hold_remaining` |
 | Dishwasher status / door | `sensor.dishwasher_operation_state` / `binary_sensor.dishwasher_door` |
 | Washing machine status / emptied | `sensor.washer_current_status` / `input_button.washing_machine_emptied` |
+| Camera script / pictures | `script.koti_camera_pictures` / `input_text.front_picture`, `input_text.back_picture` |
 | Food tab app | `31ab0dc4_ruoka` |
 
 ## On the phone (home-screen app)

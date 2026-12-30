@@ -21,7 +21,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
 from .const import (
+    CONF_BACK_PICTURE,
+    CONF_CAMERA_SCRIPT,
     CONF_CHARGER,
+    CONF_FRONT_PICTURE,
     BINARY_KEYS,
     CONF_CALENDARS,
     COMPONENT,
@@ -78,6 +81,9 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         (CONF_CHARGER, "charger", "switch"),
         (CONF_SOUS_VIDE, "sous_vide", "switch"),
         (CONF_WASHER_EMPTIED, "washer_emptied", "input_button"),
+        (CONF_CAMERA_SCRIPT, "camera_script", "script"),
+        (CONF_FRONT_PICTURE, "front_picture", "input_text"),
+        (CONF_BACK_PICTURE, "back_picture", "input_text"),
     ):
         if is_entity_id(options.get(option), domain):
             config[key] = options[option]

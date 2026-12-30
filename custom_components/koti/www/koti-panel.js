@@ -19,7 +19,7 @@
 const local = (file, n) => new URL(`./${file}${new URL(import.meta.url).search || "?v="}${n ? `&try=${n}` : ""}`, import.meta.url);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const waiting = new Set();
-let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords;
+let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords, readPicture, pictureWords, isNews;
 const wait = (page, text = "Loading…") => {
   const note = document.createElement("p");
   note.setAttribute("role", "status");
@@ -36,7 +36,7 @@ const wait = (page, text = "Loading…") => {
       ]);
       if (!css.ok) throw new Error(`home.css: ${css.status}`);
       const text = await css.text();
-      ({ doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords } = data);
+      ({ doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords, readPicture, pictureWords, isNews } = data);
       HOME_CSS = text;
     } catch (_) {  // a phone waking up often has no connection for a moment
       if (n > 1) waiting.forEach((page) => wait(page, "No connection to Home Assistant. Trying again…"));
@@ -92,6 +92,28 @@ h1 { margin: 2px 0 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.06; lett
 .full > div + div { border-top: 1px solid var(--k-line); padding-top: 4px; }
 .full .h, .full .sub { display: block; }
 .full .act { margin: 0; flex: none; background: var(--k-soft); color: var(--k-ink); }
+.cams { display: flex; flex-direction: column; gap: 10px; }
+.cams .row { align-items: center; }
+.cams .act { margin: 0; background: var(--k-soft); color: var(--k-ink); }
+.cams .act:disabled { opacity: .6; cursor: default; }
+.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.shot { display: block; border: 0; background: none; padding: 0; text-align: left; width: 100%; }
+.shot .pic, .shot .none { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--k-soft); font-size: 13px; color: var(--k-muted); text-align: center; }
+.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot b { display: block; margin-top: 6px; font-size: 14px; font-weight: 600; }
+/* Somebody at the door: on any tab, until it is put away or ten minutes old */
+.news { position: fixed; z-index: 7; top: calc(76px + env(safe-area-inset-top)); right: 12px; display: flex; align-items: center; gap: 4px; padding: 8px; border-radius: 18px;
+  background: var(--k-card); color: var(--k-ink); border: 1px solid var(--k-line); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.news .see { display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; text-align: left; }
+.news .pic { width: 128px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--k-soft); flex: none; }
+.news b { display: block; font-size: 15px; font-weight: 650; line-height: 1.2; }
+@media (max-width: 500px) { .news { left: 12px; } .news .see { flex: 1; min-width: 0; } .news .pic { width: 104px; } }
+.news .away { flex: none; width: 44px; height: 44px; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--k-muted); }
+dialog { border: 0; padding: 0; margin: auto; width: min(1100px, 100vw - 24px); max-width: none; border-radius: 20px; background: var(--k-card); color: var(--k-ink); overflow: hidden; }
+dialog::backdrop { background: rgba(0,0,0,.72); }
+dialog img { width: 100%; max-height: calc(100dvh - 110px); object-fit: contain; display: block; background: #000; }
+dialog div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 18px; }
+dialog .act { margin: 0; background: var(--k-soft); color: var(--k-ink); }
 .chart { display: flex; flex-direction: column; gap: 8px; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .h { font-size: 16px; font-weight: 650; }
@@ -200,19 +222,19 @@ h1 { margin: 2px 0 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.06; lett
 /* A tablet held upright: two columns */
 @media (min-width: 700px) and (max-width: 999px) {
   .page { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
-  .hero, .door, .full, .mini, .chart, .school { grid-column: 1 / -1; }
+  .hero, .door, .full, .cams, .mini, .chart, .school { grid-column: 1 / -1; }
   .hero { flex-direction: row; justify-content: space-between; align-items: flex-end; }
 }
 @media (min-width: 1000px) {
   .hero { grid-area: hero; } .door { grid-area: door; } .chart { grid-area: chart; } .mini { grid-area: mini; } .school { grid-area: school; }
-  .people { grid-area: people; } .food { grid-area: food; } .games { grid-area: games; } .agenda { grid-area: today; } .full { grid-area: full; }
-  .page.has-full { --k-full: "full full full"; }
+  .people { grid-area: people; } .food { grid-area: food; } .games { grid-area: games; } .agenda { grid-area: today; } .full { grid-area: full; } .cams { grid-area: cams; }
+  .page.has-full { --k-full: "full full full"; } .page.has-cams { --k-cams: "cams cams cams"; }
   .full { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 32px; }
   .full > div + div { border-top: 0; padding-top: 0; }
   .page { grid-template-columns: 300px minmax(0, 1fr) 320px; padding: 28px 32px 40px; gap: 18px;
-    grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" "food today games" "school school school"; }
-  .page.no-today { grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" "food games games" "school school school"; }
-  .page.no-games { grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" "food today today" "school school school"; }
+    grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" var(--k-cams,) "food today games" "school school school"; }
+  .page.no-today { grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" var(--k-cams,) "food games games" "school school school"; }
+  .page.no-games { grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" var(--k-cams,) "food today today" "school school school"; }
   .mini { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .plot { height: 280px; }
   .door { flex-direction: column; align-items: flex-start; padding: 22px; }
@@ -267,6 +289,8 @@ class KotiPanel extends HTMLElement {
     this._sig = "";
     this._runs = [];
     this._school = null;
+    this._pics = {};     // front, back -> { sig, pic, img }, the newest picture of each camera
+    this._putAway = 0;   // the time of the picture that was put away
     this._machines = {}; // entity -> [time, state] rows of the last days, once read
     this._loaded = { machines: 0, hist: 0, cal: 0, games: 0, agenda: 0 };
     this._agenda = null; // { day, lists, failed }, once read
@@ -296,6 +320,7 @@ class KotiPanel extends HTMLElement {
     if (!HOME_CSS) return;  // set again when the look has loaded
     this._render();
     this._load();
+    this._loadPics();
   }
 
   /* A phone can keep an old copy of this page running long after Koti was updated. When Home
@@ -316,7 +341,7 @@ class KotiPanel extends HTMLElement {
   connectedCallback() {
     this._onSize = () => this._houseFull();
     window.addEventListener("resize", this._onSize);
-    this._tick = setInterval(() => { this._sig = ""; this._render(); }, 60000);
+    this._tick = setInterval(() => { this._sig = ""; this._render(); if (HOME_CSS && this._hass) this._loadPics(); }, 60000);
   }
   disconnectedCallback() {
     clearInterval(this._tick);
@@ -350,7 +375,7 @@ class KotiPanel extends HTMLElement {
       "heater", "heater_status", "charger", "charger_power"].map((k) => c[k]).filter(Boolean);
     (c.people || []).forEach((p) => ids.push(p));
     (c.school || []).forEach((k) => ids.push(k.summary, k.schedule));
-    ["dinner", "sous_vide", "sv_water", "sv_core", "sv_progress", "sv_remaining", "dishwasher", "dishwasher_door", "washer", "washer_emptied"].forEach((k) => c[k] && ids.push(c[k]));
+    ["dinner", "sous_vide", "sv_water", "sv_core", "sv_progress", "sv_remaining", "dishwasher", "dishwasher_door", "washer", "washer_emptied", "camera_script", "front_picture", "back_picture"].forEach((k) => c[k] && ids.push(c[k]));
     return ids;
   }
 
@@ -456,6 +481,68 @@ class KotiPanel extends HTMLElement {
     // The button's state is the moment it was last pressed
     if (m[c.washer]) list.push(["Washing machine", fullSince({ rows: m[c.washer], emptied: Date.parse(this._val(c.washer_emptied)) || null }), !!this._st(c.washer_emptied)]);
     return list.filter((q) => q[1] !== null);
+  }
+
+  /* ---------- pictures from the cameras: Home Assistant takes and keeps them, this page only shows them ---------- */
+  async _loadPics() {
+    for (const side of ["front", "back"]) {
+      const pic = readPicture(this._val(this._cfg[`${side}_picture`])), had = this._pics[side];
+      if (!pic) { if (had) delete this._pics[side]; continue; }
+      const sig = `${pic.path}|${pic.at}`;
+      // A link lasts a day; one that failed is asked for again after a minute
+      if (had && had.sig === sig && Date.now() - had.asked < (had.failed ? 60000 : 43200000)) continue;
+      const next = this._pics[side] = { sig, pic, asked: Date.now(), img: null, failed: false, shown: `${sig}|0` };
+      try {
+        const got = await this._hass.callWS({ type: "media_source/resolve_media", media_content_id: `media-source://media_source/local/${pic.path}` });
+        if (!/^\/media\/local\//.test(got.url)) throw new Error("not a local picture");
+        const img = new Image(); img.alt = side === "front" ? "Front of the house" : "Back garden"; img.src = got.url;
+        await img.decode();
+        next.img = img;
+      } catch (e) { next.failed = true; }
+      next.shown = `${sig}|${next.img ? 1 : 2}`;
+      if (this._pics[side] === next) { this._sig = ""; this._render(); this._news(); }
+    }
+    this._news();
+  }
+
+  /* The loaded pictures are put into the page as they are, so a redraw doesn't fetch them again or make them blink */
+  _hangPics(box) {
+    box.querySelectorAll("[data-pic]").forEach((spot) => {
+      const p = this._pics[spot.dataset.pic];
+      if (p && p.img) spot.replaceChildren(p.img.cloneNode());
+    });
+  }
+
+  _news() {
+    const box = this.shadowRoot.getElementById("news"), p = this._pics.front;
+    if (!box) return;
+    const show = !!p && !!p.img && isNews(p.pic, this._putAway), sig = show ? p.shown : "";
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.classList.toggle("hide", !show);
+    box.innerHTML = show ? `<button class="see" data-do="see" data-side="front"><span class="pic" data-pic="front"></span><span><b>Motion at the front door</b><span class="sub">${esc(hhmm(hourOf(new Date(p.pic.at))))}</span></span></button><button class="away" data-do="away" aria-label="Put away">×</button>` : "";
+    if (show) this._hangPics(box);
+  }
+
+  _showPicture(side) {
+    const p = this._pics[side], big = this.shadowRoot.getElementById("big");
+    if (!p || !p.img) return;
+    big.innerHTML = `<div><span><b>${side === "front" ? "Front" : "Back"}</b> <span class="sub">${esc(pictureWords(p.pic, new Date(), this._lang()))}</span></span><button class="act">Close</button></div>`;
+    big.prepend(p.img.cloneNode());
+    if (!big.open) big.showModal();
+    if (side === "front") { this._putAway = p.pic.at; this._news(); }
+  }
+
+  /* The script lifts Privacy for a moment, takes both pictures and puts Privacy back */
+  _takePictures() {
+    const run = this._cfg.camera_script;
+    if (!run || this._val(run) !== "off") return;
+    this._call("script", "turn_on", this._cfg.camera_script);
+    this._shooting = Date.now();
+    setTimeout(() => {
+      const done = ["front", "back"].filter((k) => this._cfg[`${k}_picture`]).filter((k) => { const pic = readPicture(this._val(this._cfg[`${k}_picture`])); return !pic || pic.at < this._shooting - 5000; });
+      if (done.length) this._say(done.length > 1 ? "The cameras didn’t answer. Try again." : `The ${done[0]} camera didn’t answer. Try again.`);
+    }, 45000);
   }
 
   async _loadAgenda() {
@@ -929,12 +1016,16 @@ class KotiPanel extends HTMLElement {
         <div id="today"></div>
         ${Object.keys(TABS).filter((key) => key !== "today").map((key) => `<div class="embed" data-slot="${key}"></div>`).join("")}
         <div id="sure" class="sure hide" role="alertdialog" aria-label="Are you sure?"></div>
+        <div id="news" class="news hide" role="status"></div>
+        <dialog id="big" aria-label="Camera picture"></dialog>
         <div id="toast" class="k-toast hide" role="status"></div>`;
       root.querySelectorAll("[data-slot]").forEach((box) => { this._slots[box.dataset.slot] = box; });
       root.getElementById("menu").addEventListener("click", () =>
         this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })));
       root.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => this._showTab(b.dataset.tab)));
       root.getElementById("today").addEventListener("click", (ev) => this._click(ev));
+      root.getElementById("news").addEventListener("click", (ev) => this._click(ev));
+      root.getElementById("big").addEventListener("click", (ev) => { if (ev.target.closest("button") || ev.target.id === "big") ev.currentTarget.close(); });
     }
     if (first) { this._openFirst(); return; }
     root.querySelectorAll(".tabs button").forEach((b) => {
@@ -947,7 +1038,7 @@ class KotiPanel extends HTMLElement {
     if (this._tab !== "today") return;
 
     const sig = JSON.stringify([this._ids().map((id) => { const s = this._st(id); return s ? [s.state, s.attributes.entity_picture, s.attributes.days ? JSON.stringify(s.attributes.days) : 0] : null; }),
-      this._prices().length, this._runs, this._school, !!this._pending, this._games.length, this._agenda && this._agenda.day, this._loaded.machines, this._lang()]);
+      this._prices().length, this._runs, this._school, !!this._pending, this._games.length, this._agenda && this._agenda.day, this._loaded.machines, Object.values(this._pics).map((p) => p.shown), this._lang()]);
     if (sig === this._sig) return;
     this._sig = sig;
     // Drawing the page again must not lose the place of someone using a keyboard or a screen reader
@@ -956,6 +1047,7 @@ class KotiPanel extends HTMLElement {
     page.innerHTML = this._todayHtml();
     const again = had < 0 ? null : page.querySelectorAll("button")[had];
     if (again && again.dataset.do === kind) again.focus({ preventScroll: true });
+    this._hangPics(page);
     this._watchPlot();
   }
 
@@ -967,6 +1059,9 @@ class KotiPanel extends HTMLElement {
     else if (what === "heater") this._heaterTap();
     else if (what === "charger") this._chargerTap();
     else if (what === "emptied") this._call("input_button", "press", this._cfg.washer_emptied);
+    else if (what === "pictures") this._takePictures();
+    else if (what === "see") this._showPicture(t.dataset.side);
+    else if (what === "away") { this._putAway = (this._pics.front || { pic: {} }).pic.at; this._news(); }
     else if (what === "info") this._moreInfo(t.dataset.entity);
     else if (what === "tab") this._showTab(t.dataset.tab);
     else if (what === "dish") {
@@ -1006,6 +1101,13 @@ class KotiPanel extends HTMLElement {
     const fullOnes = this._fullMachines();
     const full = fullOnes.length ? `<div class="card full">${fullOnes.map(([name, since, tick]) => `<div><span><span class="h">${esc(name)} needs emptying</span><span class="sub">${esc(finishedWords(since, now, lang))}</span></span>
       ${tick ? `<button class="act" data-do="emptied" aria-label="${esc(name)} emptied">Emptied</button>` : ""}</div>`).join("")}</div>` : "";
+
+    // The cameras' newest pictures
+    const sides = [["front", "Front"], ["back", "Back"]].filter(([k]) => c[`${k}_picture`]), busy = this._val(c.camera_script) === "on";
+    const cams = sides.length ? `<div class="card cams"><div class="row"><span class="h">Cameras</span>${c.camera_script ? `<button class="act" data-do="pictures" ${busy || !this._val(c.camera_script) ? "disabled" : ""}>${busy ? "Taking pictures…" : "Take snapshots"}</button>` : ""}</div>
+      <div class="shots">${sides.map(([k, name]) => { const p = this._pics[k]; return p && p.img
+        ? `<button class="shot" data-do="see" data-side="${k}"><span class="pic" data-pic="${k}"></span><b>${esc(name)}</b><span class="sub">${esc(pictureWords(p.pic, now, lang))}</span></button>`
+        : `<div class="shot"><span class="none">${p ? p.failed ? "The picture could not be loaded" : "Loading…" : "No picture yet"}</span><b>${esc(name)}</b></div>`; }).join("")}</div></div>` : "";
 
     // Car
     const batt = this._num(c.car_battery), fuel = this._num(c.car_fuel), range = this._num(c.car_range), cost = this._num(c.car_cost);
@@ -1139,13 +1241,14 @@ class KotiPanel extends HTMLElement {
       avg !== null ? `<span><i style="background:var(--k-cheap);outline:1px solid var(--k-line)"></i>Below average price</span>` : "",
     ].join("");
 
-    return `<div class="page${agenda ? games ? "" : " no-games" : " no-today"}${full ? " has-full" : ""}">
+    return `<div class="page${agenda ? games ? "" : " no-games" : " no-today"}${full ? " has-full" : ""}${cams ? " has-cams" : ""}">
       <div class="hero"><div><div class="date">${esc(date)} · ${hhmm(nowH)}</div><h1>${esc(h1.join(" "))}</h1></div><div class="wx">${wx}</div></div>
       ${c.lock || c.front_door || c.back_door ? `<button class="door ${door.cls}" data-do="door" aria-label="${esc([door.title, ...door.parts].join(", "))}">
         <span class="ic">${svg(door.icon, "#fff", 26)}</span>
         <span><span class="t" style="display:block">${esc(door.title)}</span><span class="s" style="display:block">${esc(door.parts.join(" · "))}</span></span>
         ${bat !== null ? `<span class="bat">Battery ${this._fmt(bat, 0)}%</span>` : ""}</button>` : ""}
       ${full}
+      ${cams}
       ${car || power || sv ? `<div class="mini">${car}${power}${sv}</div>` : ""}
       ${agenda}
       <div class="card chart">

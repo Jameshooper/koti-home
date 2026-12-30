@@ -71,6 +71,12 @@ CONF_DISHWASHER_DOOR = "dishwasher_door"
 CONF_WASHER = "washer"
 CONF_WASHER_EMPTIED = "washer_emptied"
 
+# Pictures from the cameras. A script takes them (it can lift the cameras' privacy mode for a moment) and
+# writes in each camera's text helper where the picture is, when it was taken and why.
+CONF_CAMERA_SCRIPT = "camera_script"
+CONF_FRONT_PICTURE = "front_picture"
+CONF_BACK_PICTURE = "back_picture"
+
 CONF_PANEL_ENABLED = "panel_enabled"
 
 # Sensors the panel reads, keyed by option, and the name the panel knows each by.

@@ -207,3 +207,18 @@ export function finishedWords(ms, now = new Date(), lang = "en") {
   const day = days <= 0 ? "" : days === 1 ? "yesterday " : `${d.toLocaleDateString(lang, { weekday: "long" })} `;
   return `Finished ${day}${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
+
+/* ---------- pictures from the cameras ---------- */
+/* A camera's newest picture, as its text helper tells it: "koti/front.jpg|2026-12-30T11:10:05+02:00|motion".
+ * Null when there is none yet, or when it isn't a plain picture name in the media folder. */
+export function readPicture(state) {
+  const [path, when, why] = String(state ?? "").split("|"), at = Date.parse(when);
+  if (!/^[a-z0-9_-]+(\/[a-z0-9_-]+)*\.jpg$/i.test(path) || !Number.isFinite(at)) return null;
+  return { path, at, motion: why === "motion" };
+}
+
+/* "Motion 11:10", "Taken yesterday 22:17" */
+export const pictureWords = (pic, now = new Date(), lang = "en") => finishedWords(pic.at, now, lang).replace("Finished", pic.motion ? "Motion" : "Taken");
+
+/* Whether to put a picture in front of whoever is looking at Koti: motion, in the last ten minutes, not put away */
+export const isNews = (pic, away, now = Date.now()) => !!pic && pic.motion && pic.at !== away && now - pic.at < 600000 && pic.at - now < 60000;

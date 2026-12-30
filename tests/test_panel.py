@@ -133,6 +133,7 @@ def test_script_only_calls_its_allowed_services():
         '"vacuum", order, this._cfg.robot',
         '"script", "turn_on", msg.run',
         '"input_button", "press", this._cfg.washer_emptied',
+        '"script", "turn_on", this._cfg.camera_script',
     ]), calls
     assert "const lock = this._cfg.lock;" in SCRIPT and "const sw = this._cfg.heater;" in SCRIPT
     assert "const plug = this._cfg.charger;" in SCRIPT
@@ -186,7 +187,7 @@ POWER = (WWW / "power-view.js").read_text(encoding="utf-8")
 ALLOWED_WS = {
     "get_panels", "supervisor/api", "history/history_during_period", "recorder/statistics_during_period",
     "helen_energy/intervals", "tampere_sahko/intervals", "maiklubi_mcp/schedule",
-    "koti/house", "koti/house/set", "render_template",
+    "koti/house", "koti/house/set", "render_template", "media_source/resolve_media",
 }
 
 
@@ -298,3 +299,19 @@ async def test_machines_to_empty_reach_the_page_only_as_the_right_kind(hass, hou
     config = add.await_args.kwargs["config"]
     assert (config["dishwasher"], config["dishwasher_door"]) == ("sensor.dw", "binary_sensor.dw_door")
     assert "washer" not in config and "washer_emptied" not in config
+
+
+async def test_camera_options_are_only_a_script_and_text_helpers(hass, house, entry, frontend):
+    add, _ = frontend
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "camera_script": "script.pictures", "front_picture": "input_text.front", "back_picture": "camera.back",
+    })
+    await setup(hass, entry)
+    config = add.await_args.kwargs["config"]
+    assert (config["camera_script"], config["front_picture"]) == ("script.pictures", "input_text.front")
+    assert "back_picture" not in config
+
+
+def test_pictures_come_only_from_signed_local_links():
+    assert "/^\\/media\\/local\\//.test(got.url)" in SCRIPT
+    assert "camera_proxy" not in SCRIPT and "camera/stream" not in SCRIPT

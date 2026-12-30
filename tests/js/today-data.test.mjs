@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook } from "../../custom_components/koti/www/today-data.js";
+import { doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords } from "../../custom_components/koti/www/today-data.js";
 
 const base = { hasLock: true, lock: "locked", front: "shut", back: "shut" };
 
@@ -182,4 +182,49 @@ test("priceOutlook: cheap until, cheap from, and the cheapest hour still to come
   assert.equal(priceOutlook({ prices: q, hour: 6.25 }).now, 25);
   assert.equal(priceOutlook({ prices: q, hour: 6.25 }).until, 12);
   assert.deepEqual(priceOutlook({ price: 7, avg: 8, hour: 5 }), { now: 7, avg: 8, cheap: true, until: null, from: null, low: null });
+});
+
+// Real rows of a dishwasher and a washer-dryer
+const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime();
+const dish = [[at(28, 20, 46), "run"], [at(28, 21, 43), "unavailable"], [at(28, 21, 45), "run"], [at(28, 22, 17), "finished"], [at(28, 22, 18), "ready"], [at(28, 22, 58), "unavailable"], [at(28, 23, 0), "ready"]];
+const wash = [[at(29, 16, 27), "initial"], [at(29, 16, 39), "power_off"], [at(29, 20, 53), "detecting"], [at(29, 20, 54), "running"], [at(29, 22, 18), "spinning"], [at(29, 22, 51), "drying"],
+  [at(30, 0, 46), "end"], [at(30, 0, 46) + 30000, "cool_down"], [at(30, 4, 45), "end"], [at(30, 4, 46), "power_off"]];
+
+test("a finished dishwasher is full until its door opens", () => {
+  const done = at(28, 22, 17), door = [[at(28, 20, 46), "off"]];
+  assert.equal(fullSince({ rows: dish, door }), done);
+  assert.equal(fullSince({ rows: dish, door: [...door, [at(28, 22, 28), "on"], [at(28, 22, 40), "off"]] }), null);
+  // opened before the end, or lost its connection: still full
+  assert.equal(fullSince({ rows: dish, door: [[at(28, 20, 30), "on"], ...door, [at(28, 22, 58), "unavailable"], [at(28, 23, 0), "off"]] }), done);
+  // found open once the connection is back, or open already when it finished
+  assert.equal(fullSince({ rows: dish, door: [...door, [at(28, 22, 58), "unavailable"], [at(28, 23, 0), "on"]] }), null);
+  assert.equal(fullSince({ rows: dish, door: [...door, [at(28, 22, 10), "on"]] }), null);
+  // the next run has started; no door sensor; nothing known
+  assert.equal(fullSince({ rows: [...dish, [at(28, 23, 5), "run"]], door }), null);
+  assert.equal(fullSince({ rows: dish }), done);
+  assert.equal(fullSince({ rows: [] }), null);
+  assert.equal(fullSince({ rows: [[at(28, 1, 0), "finished"], [at(28, 1, 1), "ready"]] }), null);
+});
+
+test("a run that ended while Home Assistant was away counts, one stopped by hand does not", () => {
+  assert.equal(fullSince({ rows: [[at(28, 20, 0), "run"], [at(28, 21, 0), "unavailable"], [at(28, 23, 0), "ready"]] }), at(28, 23, 0));
+  assert.equal(fullSince({ rows: [[at(28, 20, 0), "run"], [at(28, 20, 5), "ready"]] }), null);
+  assert.equal(fullSince({ rows: [[at(28, 20, 0), "run"], [at(28, 20, 5), "aborting"], [at(28, 20, 6), "unavailable"], [at(28, 20, 8), "ready"]] }), null);
+  assert.equal(fullSince({ rows: [[at(28, 20, 0), "run"], [at(28, 20, 5), "pause"], [at(28, 20, 9), "run"], [at(28, 22, 0), "finished"]] }), at(28, 22, 0));
+});
+
+test("the washing machine: done when the clothes are, and ticked off by hand", () => {
+  assert.equal(fullSince({ rows: wash }), at(30, 0, 46));
+  assert.equal(fullSince({ rows: wash, emptied: at(29, 12, 0) }), at(30, 0, 46));
+  // emptied while it was still turning the clothes: the second end changes nothing
+  assert.equal(fullSince({ rows: wash, emptied: at(30, 1, 0) }), null);
+  assert.equal(fullSince({ rows: [...wash, [at(30, 11, 0), "initial"]] }), at(30, 0, 46));
+  assert.equal(fullSince({ rows: [...wash, [at(30, 11, 0), "running"]] }), null);
+});
+
+test("finishedWords names the day when it was not today", () => {
+  const now = new Date(2026, 11, 30, 10, 0);
+  assert.equal(finishedWords(at(30, 0, 28), now), "Finished 00:28");
+  assert.equal(finishedWords(at(29, 22, 17), now), "Finished yesterday 22:17");
+  assert.equal(finishedWords(at(28, 9, 5), now), "Finished Monday 09:05");
 });

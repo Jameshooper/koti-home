@@ -19,7 +19,7 @@
 const local = (file, n) => new URL(`./${file}${new URL(import.meta.url).search || "?v="}${n ? `&try=${n}` : ""}`, import.meta.url);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const waiting = new Set();
-let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook;
+let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords;
 const wait = (page, text = "Loading…") => {
   const note = document.createElement("p");
   note.setAttribute("role", "status");
@@ -36,7 +36,7 @@ const wait = (page, text = "Loading…") => {
       ]);
       if (!css.ok) throw new Error(`home.css: ${css.status}`);
       const text = await css.text();
-      ({ doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook } = data);
+      ({ doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords } = data);
       HOME_CSS = text;
     } catch (_) {  // a phone waking up often has no connection for a moment
       if (n > 1) waiting.forEach((page) => wait(page, "No connection to Home Assistant. Trying again…"));
@@ -87,6 +87,11 @@ h1 { margin: 2px 0 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.06; lett
 .door .s { font-size: 13px; color: var(--k-green-ink); }
 .door.warn .s, .door.alert .s { color: var(--k-ink); opacity: .8; }
 .door .bat { flex: none; margin-left: auto; font-size: 13px; color: var(--k-ink); opacity: .8; white-space: nowrap; }
+.full { display: grid; gap: 4px; padding: 8px 16px; }
+.full > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.full > div + div { border-top: 1px solid var(--k-line); padding-top: 4px; }
+.full .h, .full .sub { display: block; }
+.full .act { margin: 0; flex: none; background: var(--k-soft); color: var(--k-ink); }
 .chart { display: flex; flex-direction: column; gap: 8px; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .h { font-size: 16px; font-weight: 650; }
@@ -195,16 +200,19 @@ h1 { margin: 2px 0 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.06; lett
 /* A tablet held upright: two columns */
 @media (min-width: 700px) and (max-width: 999px) {
   .page { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
-  .hero, .door, .mini, .chart, .school { grid-column: 1 / -1; }
+  .hero, .door, .full, .mini, .chart, .school { grid-column: 1 / -1; }
   .hero { flex-direction: row; justify-content: space-between; align-items: flex-end; }
 }
 @media (min-width: 1000px) {
   .hero { grid-area: hero; } .door { grid-area: door; } .chart { grid-area: chart; } .mini { grid-area: mini; } .school { grid-area: school; }
-  .people { grid-area: people; } .food { grid-area: food; } .games { grid-area: games; } .agenda { grid-area: today; }
+  .people { grid-area: people; } .food { grid-area: food; } .games { grid-area: games; } .agenda { grid-area: today; } .full { grid-area: full; }
+  .page.has-full { --k-full: "full full full"; }
+  .full { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 32px; }
+  .full > div + div { border-top: 0; padding-top: 0; }
   .page { grid-template-columns: 300px minmax(0, 1fr) 320px; padding: 28px 32px 40px; gap: 18px;
-    grid-template-areas: "hero hero hero" "door chart mini" "people chart mini" "food today games" "school school school"; }
-  .page.no-today { grid-template-areas: "hero hero hero" "door chart mini" "people chart mini" "food games games" "school school school"; }
-  .page.no-games { grid-template-areas: "hero hero hero" "door chart mini" "people chart mini" "food today today" "school school school"; }
+    grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" "food today games" "school school school"; }
+  .page.no-today { grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" "food games games" "school school school"; }
+  .page.no-games { grid-template-areas: "hero hero hero" var(--k-full,) "door chart mini" "people chart mini" "food today today" "school school school"; }
   .mini { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .plot { height: 280px; }
   .door { flex-direction: column; align-items: flex-start; padding: 22px; }
@@ -259,7 +267,8 @@ class KotiPanel extends HTMLElement {
     this._sig = "";
     this._runs = [];
     this._school = null;
-    this._loaded = { hist: 0, cal: 0, games: 0, agenda: 0 };
+    this._machines = {}; // entity -> [time, state] rows of the last days, once read
+    this._loaded = { machines: 0, hist: 0, cal: 0, games: 0, agenda: 0 };
     this._agenda = null; // { day, lists, failed }, once read
     this._games = [];
     this._slots = {};   // tab -> its page, kept once opened
@@ -283,6 +292,7 @@ class KotiPanel extends HTMLElement {
     if (this._power && this._tab === "power") this._power.view.update();
     this._tellCharger();
     this._tellRobot();
+    this._noteMachines();
     if (!HOME_CSS) return;  // set again when the look has loaded
     this._render();
     this._load();
@@ -340,7 +350,7 @@ class KotiPanel extends HTMLElement {
       "heater", "heater_status", "charger", "charger_power"].map((k) => c[k]).filter(Boolean);
     (c.people || []).forEach((p) => ids.push(p));
     (c.school || []).forEach((k) => ids.push(k.summary, k.schedule));
-    ["dinner", "sous_vide", "sv_water", "sv_core", "sv_progress", "sv_remaining"].forEach((k) => c[k] && ids.push(c[k]));
+    ["dinner", "sous_vide", "sv_water", "sv_core", "sv_progress", "sv_remaining", "dishwasher", "dishwasher_door", "washer", "washer_emptied"].forEach((k) => c[k] && ids.push(c[k]));
     return ids;
   }
 
@@ -361,6 +371,7 @@ class KotiPanel extends HTMLElement {
     const h = this._hass;
     if (!h || this._tab !== "today") return;
     const now = Date.now();
+    this._loadMachines(now);
     if (this._cfg.heater && now - this._loaded.hist > 300000) {
       this._loaded.hist = now;
       try {
@@ -410,6 +421,41 @@ class KotiPanel extends HTMLElement {
       this._school = spans.length ? [Math.min(...spans.map((s) => s[0])), Math.max(...spans.map((s) => s[1]))] : null;
       this._sig = ""; this._render();
     }
+  }
+
+  /* The dishwasher and the washing machine: their last three days, so a load that finished while nobody
+   * had Koti open, or before Home Assistant restarted, is still known. Read again after five minutes, as a
+   * sleeping phone misses changes; between those, each change is added as it comes. */
+  async _loadMachines(now) {
+    const c = this._cfg, ids = [c.dishwasher, c.dishwasher && c.dishwasher_door, c.washer].filter(Boolean);
+    if (!ids.length || this._readingMachines || now - (this._askedMachines || 0) < 300000) return;
+    this._readingMachines = true; this._askedMachines = now;
+    try {
+      const res = await this._hass.callWS({
+        type: "history/history_during_period", start_time: new Date(now - 3 * 86400000).toISOString(), end_time: new Date(now).toISOString(),
+        entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false,
+      });
+      this._machines = Object.fromEntries(ids.map((id) => [id, pastRows(res[id])]));
+      this._noteMachines();
+      this._loaded.machines = now; this._sig = ""; this._render();
+    } catch (e) { this._askedMachines = now - 240000; /* ask again in a minute */ }
+    this._readingMachines = false;
+  }
+
+  _noteMachines() {
+    Object.entries(this._machines).forEach(([id, rows]) => {
+      const s = this._st(id), last = rows[rows.length - 1];
+      if (s && (!last || last[1] !== s.state)) rows.push([Math.max(Date.parse(s.last_changed) || Date.now(), last ? last[0] : 0), s.state]);
+    });
+  }
+
+  /* What still has to be emptied: [name, since, may be ticked off by hand] */
+  _fullMachines() {
+    const c = this._cfg, m = this._machines, list = [];
+    if (m[c.dishwasher]) list.push(["Dishwasher", fullSince({ rows: m[c.dishwasher], door: m[c.dishwasher_door] || null }), false]);
+    // The button's state is the moment it was last pressed
+    if (m[c.washer]) list.push(["Washing machine", fullSince({ rows: m[c.washer], emptied: Date.parse(this._val(c.washer_emptied)) || null }), !!this._st(c.washer_emptied)]);
+    return list.filter((q) => q[1] !== null);
   }
 
   async _loadAgenda() {
@@ -901,7 +947,7 @@ class KotiPanel extends HTMLElement {
     if (this._tab !== "today") return;
 
     const sig = JSON.stringify([this._ids().map((id) => { const s = this._st(id); return s ? [s.state, s.attributes.entity_picture, s.attributes.days ? JSON.stringify(s.attributes.days) : 0] : null; }),
-      this._prices().length, this._runs, this._school, !!this._pending, this._games.length, this._agenda && this._agenda.day, this._lang()]);
+      this._prices().length, this._runs, this._school, !!this._pending, this._games.length, this._agenda && this._agenda.day, this._loaded.machines, this._lang()]);
     if (sig === this._sig) return;
     this._sig = sig;
     // Drawing the page again must not lose the place of someone using a keyboard or a screen reader
@@ -920,6 +966,7 @@ class KotiPanel extends HTMLElement {
     if (what === "door") this._doorTap();
     else if (what === "heater") this._heaterTap();
     else if (what === "charger") this._chargerTap();
+    else if (what === "emptied") this._call("input_button", "press", this._cfg.washer_emptied);
     else if (what === "info") this._moreInfo(t.dataset.entity);
     else if (what === "tab") this._showTab(t.dataset.tab);
     else if (what === "dish") {
@@ -954,6 +1001,11 @@ class KotiPanel extends HTMLElement {
     const out = this._num(c.outdoor), inn = this._num(c.indoor);
     const wx = [out !== null ? `<div class="tap" data-do="info" data-entity="${esc(c.outdoor)}"><b>${this._fmt(out)}°</b><span>outside</span></div>` : "",
       inn !== null ? `<div class="tap" data-do="info" data-entity="${esc(c.indoor)}"><b>${this._fmt(inn)}°</b><span>inside</span></div>` : ""].join("");
+
+    // Machines to empty
+    const fullOnes = this._fullMachines();
+    const full = fullOnes.length ? `<div class="card full">${fullOnes.map(([name, since, tick]) => `<div><span><span class="h">${esc(name)} needs emptying</span><span class="sub">${esc(finishedWords(since, now, lang))}</span></span>
+      ${tick ? `<button class="act" data-do="emptied" aria-label="${esc(name)} emptied">Emptied</button>` : ""}</div>`).join("")}</div>` : "";
 
     // Car
     const batt = this._num(c.car_battery), fuel = this._num(c.car_fuel), range = this._num(c.car_range), cost = this._num(c.car_cost);
@@ -1087,12 +1139,13 @@ class KotiPanel extends HTMLElement {
       avg !== null ? `<span><i style="background:var(--k-cheap);outline:1px solid var(--k-line)"></i>Below average price</span>` : "",
     ].join("");
 
-    return `<div class="page${agenda ? games ? "" : " no-games" : " no-today"}">
+    return `<div class="page${agenda ? games ? "" : " no-games" : " no-today"}${full ? " has-full" : ""}">
       <div class="hero"><div><div class="date">${esc(date)} · ${hhmm(nowH)}</div><h1>${esc(h1.join(" "))}</h1></div><div class="wx">${wx}</div></div>
       ${c.lock || c.front_door || c.back_door ? `<button class="door ${door.cls}" data-do="door" aria-label="${esc([door.title, ...door.parts].join(", "))}">
         <span class="ic">${svg(door.icon, "#fff", 26)}</span>
         <span><span class="t" style="display:block">${esc(door.title)}</span><span class="s" style="display:block">${esc(door.parts.join(" · "))}</span></span>
         ${bat !== null ? `<span class="bat">Battery ${this._fmt(bat, 0)}%</span>` : ""}</button>` : ""}
+      ${full}
       ${car || power || sv ? `<div class="mini">${car}${power}${sv}</div>` : ""}
       ${agenda}
       <div class="card chart">

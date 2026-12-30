@@ -176,3 +176,34 @@ export function pastMeans(rows) {
     .map((r) => [typeof r.start === "number" ? r.start : Date.parse(r.start), r.mean])
     .filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
 }
+
+/* ---------- a finished dishwasher or washing machine that is still full ---------- */
+const RUNNING = ["run", "running", "detecting", "soaking", "prewash", "rinsing", "spinning", "drying", "steam_softening", "refreshing"];
+const FINISHED = ["finished", "end", "complete", "completed"];
+const MISSING = ["unavailable", "unknown", "None", ""];
+
+/* When the load that is still inside was done, in ms, or null. `rows` are [time, state] of the machine, `door`
+ * those of its door (null without a sensor), `emptied` when someone last said it was emptied.
+ * Only a run that was seen counts, and only its first end: a dryer keeps turning the clothes for
+ * hours and then ends once more. A run that was stopped by hand is not a load to empty. */
+export function fullSince({ rows = [], door = null, emptied = null }) {
+  let ran = false, lost = false, done = null;
+  for (const [t, state] of rows) {
+    if (MISSING.includes(state)) { lost = true; continue; }
+    if (RUNNING.includes(state)) { ran = true; done = null; }
+    else if (FINISHED.includes(state) || (ran && lost && ["ready", "power_off", "off", "inactive"].includes(state))) { if (ran) done = t; ran = false; }
+    else if (ran && ["ready", "power_off", "off", "inactive", "aborting"].includes(state)) ran = false;
+    lost = false;
+  }
+  if (done === null || (emptied !== null && emptied >= done)) return null;
+  const known = (door || []).filter((r) => !MISSING.includes(r[1]));
+  const then = known.filter((r) => r[0] <= done).pop();
+  return (then && then[1] === "on") || known.some((r) => r[0] > done && r[1] === "on") ? null : done;
+}
+
+/* "Finished 00:28", "Finished yesterday 22:17", "Finished Monday 14:05" */
+export function finishedWords(ms, now = new Date(), lang = "en") {
+  const d = new Date(ms), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+  const day = days <= 0 ? "" : days === 1 ? "yesterday " : `${d.toLocaleDateString(lang, { weekday: "long" })} `;
+  return `Finished ${day}${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}

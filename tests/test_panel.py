@@ -132,6 +132,7 @@ def test_script_only_calls_its_allowed_services():
         '"climate", "set_preset_mode", msg.id, { preset_mode: msg.mode }',
         '"vacuum", order, this._cfg.robot',
         '"script", "turn_on", msg.run',
+        '"input_button", "press", this._cfg.washer_emptied',
     ]), calls
     assert "const lock = this._cfg.lock;" in SCRIPT and "const sw = this._cfg.heater;" in SCRIPT
     assert "const plug = this._cfg.charger;" in SCRIPT
@@ -285,3 +286,15 @@ async def test_the_charger_reaches_the_page_only_as_a_switch_and_a_sensor(hass, 
     await hass.async_block_till_done()
     config = add.await_args.kwargs["config"]
     assert "charger" not in config and "charger_power" not in config
+
+
+async def test_machines_to_empty_reach_the_page_only_as_the_right_kind(hass, house, entry, frontend):
+    add, _ = frontend
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "dishwasher": "sensor.dw", "dishwasher_door": "binary_sensor.dw_door",
+        "washer": "switch.washer", "washer_emptied": "script.unlock",
+    })
+    await setup(hass, entry)
+    config = add.await_args.kwargs["config"]
+    assert (config["dishwasher"], config["dishwasher_door"]) == ("sensor.dw", "binary_sensor.dw_door")
+    assert "washer" not in config and "washer_emptied" not in config

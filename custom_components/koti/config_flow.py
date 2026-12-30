@@ -19,6 +19,8 @@ from .const import (
     CONF_CHARGER,
     CONF_CHARGER_POWER,
     CONF_DINNER,
+    CONF_DISHWASHER,
+    CONF_DISHWASHER_DOOR,
     CONF_FOOD_APP,
     CONF_SOUS_VIDE,
     CONF_SV_CORE,
@@ -54,6 +56,8 @@ from .const import (
     CONF_RELOCK_SCRIPT,
     CONF_SCHOOL,
     CONF_UNLOCK_SCRIPT,
+    CONF_WASHER,
+    CONF_WASHER_EMPTIED,
     DOMAIN,
 )
 from .util import is_app_slug, is_time, suggest
@@ -93,6 +97,10 @@ _FIELDS: list[tuple[str, str, dict[str, Any]]] = [
     (CONF_SV_CORE, "sensor", {}),
     (CONF_SV_PROGRESS, "sensor", {}),
     (CONF_SV_REMAINING, "sensor", {}),
+    (CONF_DISHWASHER, "sensor", {}),
+    (CONF_DISHWASHER_DOOR, "binary_sensor", {}),
+    (CONF_WASHER, "sensor", {}),
+    (CONF_WASHER_EMPTIED, "input_button", {}),
 ]
 
 

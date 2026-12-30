@@ -65,6 +65,12 @@ CONF_HOUSE_HEATING = "house_heating"
 CONF_ROBOT = "robot"
 CONF_ROBOT_SCRIPTS = "robot_scripts"
 
+# Machines to empty: the page says when a finished load is still inside
+CONF_DISHWASHER = "dishwasher"
+CONF_DISHWASHER_DOOR = "dishwasher_door"
+CONF_WASHER = "washer"
+CONF_WASHER_EMPTIED = "washer_emptied"
+
 CONF_PANEL_ENABLED = "panel_enabled"
 
 # Sensors the panel reads, keyed by option, and the name the panel knows each by.
@@ -89,8 +95,10 @@ SENSOR_KEYS: dict[str, str] = {
     CONF_SV_CORE: "sv_core",
     CONF_SV_PROGRESS: "sv_progress",
     CONF_SV_REMAINING: "sv_remaining",
+    CONF_DISHWASHER: "dishwasher",
+    CONF_WASHER: "washer",
 }
-BINARY_KEYS: dict[str, str] = {CONF_FRONT_DOOR: "front_door", CONF_BACK_DOOR: "back_door"}
+BINARY_KEYS: dict[str, str] = {CONF_FRONT_DOOR: "front_door", CONF_BACK_DOOR: "back_door", CONF_DISHWASHER_DOOR: "dishwasher_door"}
 
 # The pages of the other apps shown as tabs, by their sidebar path.
 TAB_PANELS = {"heating": "thermo", "car": "eberspaecher", "games": "games"}

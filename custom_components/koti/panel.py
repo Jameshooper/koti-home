@@ -4,7 +4,7 @@ Built the same way as the Heating (Thermo) and Optima (Eberspächer) pages: a fr
 panel that runs inside Home Assistant's own page with the normal login, so it has no
 server, port or password of its own. It is handed only the entities chosen in the options
 and may only lock and unlock the chosen lock, run the chosen unlock and re-lock scripts, and switch the
-chosen car heater, and switch the lights and switches chosen for the House tab. The sous vide cooker is shown, never switched. The Food tab shows the
+chosen car heater, and switch the lights and switches chosen for the House tab, and press the chosen "washing machine emptied" button. The sous vide cooker is shown, never switched. The Food tab shows the
 chosen app's own page (Ruoka's Recipes) through Home Assistant's ingress, for admins. The Heating and Car tabs show those apps' own pages, with their own
 limits. On a phone, open /koti_static/app.html and use Share, Add to Home Screen.
 """
@@ -44,6 +44,7 @@ from .const import (
     CONF_SCHOOL,
     CONF_SOUS_VIDE,
     CONF_UNLOCK_SCRIPT,
+    CONF_WASHER_EMPTIED,
     DOMAIN,
     PANEL_ICON,
     PANEL_PATH,
@@ -76,6 +77,7 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         (CONF_HEATER, "heater", "switch"),
         (CONF_CHARGER, "charger", "switch"),
         (CONF_SOUS_VIDE, "sous_vide", "switch"),
+        (CONF_WASHER_EMPTIED, "washer_emptied", "input_button"),
     ):
         if is_entity_id(options.get(option), domain):
             config[key] = options[option]

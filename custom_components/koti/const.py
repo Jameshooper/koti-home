@@ -65,6 +65,11 @@ CONF_HOUSE_HEATING = "house_heating"
 CONF_ROBOT = "robot"
 CONF_ROBOT_SCRIPTS = "robot_scripts"
 
+# The dishwasher's buttons in the House tab. Starting and stopping are asked once more outside the frame.
+CONF_DISHWASHER_START = "dishwasher_start"
+CONF_DISHWASHER_STOP = "dishwasher_stop"
+CONF_DISHWASHER_POWER = "dishwasher_power"
+
 # Machines to empty: the page says when a finished load is still inside
 CONF_DISHWASHER = "dishwasher"
 CONF_DISHWASHER_DOOR = "dishwasher_door"

@@ -140,6 +140,7 @@ def test_script_only_calls_its_allowed_services():
         '"script", "turn_on", msg.run',
         '"input_button", "press", this._cfg.washer_emptied',
         '"switch", "turn_on", power',
+        '"switch", msg.on === true ? "turn_on" : "turn_off", msg.option',
         '"button", "press", press',
         '"script", "turn_on", this._cfg.camera_script',
     ]), calls
@@ -333,6 +334,18 @@ def test_the_dishwasher_presses_only_the_chosen_buttons_and_asks_first():
     does = part('msg.what === "dishwasher"', "/* One past day for the house page to replay")
     assert "this._cfg.dishwasher_start" in does and "this._cfg.dishwasher_stop" in does
     assert does.count('"button", "press", press') == 1 and "this._sure(" in does and "msg.id" not in does
+
+
+def test_a_dishwasher_option_is_only_a_chosen_switch():
+    does = part('msg.what === "dishwasher"', "/* One past day for the house page to replay")
+    assert "options.includes(msg.option)" in does and "this._cfg.dishwasher_options" in does
+
+
+async def test_only_switches_are_dishwasher_options(hass, house, entry, frontend):
+    add, _ = frontend
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "dishwasher_options": ["switch.dw_dry", "switch.dw_dry", "light.x", "bad"]})
+    await setup(hass, entry)
+    assert add.await_args.kwargs["config"]["dishwasher_options"] == ["switch.dw_dry"]
 
 
 def test_the_dishwasher_programme_is_only_one_from_the_machines_own_list():

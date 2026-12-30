@@ -681,11 +681,11 @@ class KotiPanel extends HTMLElement {
   _tellDish() {
     const house = this._house;
     if (!house || !house.asked || !house.frame.contentWindow) return;
-    const c = this._cfg, can = [c.dishwasher_start && "start", c.dishwasher_stop && "stop", c.dishwasher_power && "on", c.dishwasher_program && "program"].filter(Boolean);
-    const sig = can.join();
+    const c = this._cfg, can = [c.dishwasher_start && "start", c.dishwasher_stop && "stop", c.dishwasher_power && "on", c.dishwasher_program && "program", (c.dishwasher_options || []).length && "option"].filter(Boolean);
+    const options = c.dishwasher_options || [], sig = `${can.join()} ${options.join()}`;
     if (!can.length || sig === house.dish) return;
     house.dish = sig;
-    house.frame.contentWindow.postMessage({ koti: "dishwasher", can }, "*");
+    house.frame.contentWindow.postMessage({ koti: "dishwasher", can, options }, "*");
   }
 
   /* Tell the house page what the chosen speakers and TV are playing. Pictures go separately, as
@@ -975,6 +975,11 @@ class KotiPanel extends HTMLElement {
         if (!list) return no("Koti may not do that yet. Choose the dishwasher under Settings, Devices & services, Koti, Configure.");
         if (st && st.state !== "unavailable" && options.includes(msg.program)) this._call("select", "select_option", list, { option: msg.program });
         else return no("The dishwasher can't change programme now.");
+      } else if (msg.go === "option") {
+        // a wash option starts nothing; only a switch chosen in the settings is touched
+        const options = this._cfg.dishwasher_options || [], st = options.includes(msg.option) && this._st(msg.option);
+        if (st && (st.state === "on" || st.state === "off")) this._call("switch", msg.on === true ? "turn_on" : "turn_off", msg.option);
+        else return no("The dishwasher can't change that option now.");
       } else if (msg.go === "on") {
         const power = this._cfg.dishwasher_power;
         if (!power || !this._val(power)) return no("The dishwasher is not answering.");

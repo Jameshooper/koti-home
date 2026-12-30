@@ -4,7 +4,7 @@ Built the same way as the Heating (Thermo) and Optima (Eberspächer) pages: a fr
 panel that runs inside Home Assistant's own page with the normal login, so it has no
 server, port or password of its own. It is handed only the entities chosen in the options
 and may only lock and unlock the chosen lock, run the chosen unlock and re-lock scripts, and switch the
-chosen car heater, and switch the lights and switches chosen for the House tab, press the chosen dishwasher start and stop buttons and switch the dishwasher on and choose its programme, play music on the chosen speakers, steer the chosen TV, and press the chosen "washing machine emptied" button. The sous vide cooker is shown, never switched. The Food tab shows the
+chosen car heater, and switch the lights and switches chosen for the House tab, press the chosen dishwasher start and stop buttons and switch the dishwasher on, choose its programme and switch its chosen wash options, play music on the chosen speakers, steer the chosen TV, and press the chosen "washing machine emptied" button. The sous vide cooker is shown, never switched. The Food tab shows the
 chosen app's own page (Ruoka's Recipes) through Home Assistant's ingress, for admins. The Heating and Car tabs show those apps' own pages, with their own
 limits. On a phone, open /koti_static/app.html and use Share, Add to Home Screen.
 """
@@ -24,6 +24,7 @@ from .const import (
     CONF_BACK_PICTURE,
     CONF_CAMERA_SCRIPT,
     CONF_CHARGER,
+    CONF_DISHWASHER_OPTIONS,
     CONF_DISHWASHER_POWER,
     CONF_DISHWASHER_PROGRAM,
     CONF_MUSIC_PLAYERS,
@@ -117,6 +118,9 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         config["robot"] = options[CONF_ROBOT]
         scripts = [r for r in options.get(CONF_ROBOT_SCRIPTS) or [] if is_entity_id(r, "script")]
         config["robot_scripts"] = list(dict.fromkeys(scripts))
+    extras = [s for s in options.get(CONF_DISHWASHER_OPTIONS) or [] if is_entity_id(s, "switch")]
+    if extras:
+        config["dishwasher_options"] = list(dict.fromkeys(extras))
     speakers = [m for m in options.get(CONF_MUSIC_PLAYERS) or [] if is_entity_id(m, "media_player")]
     if speakers:
         config["music_players"] = list(dict.fromkeys(speakers))

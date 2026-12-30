@@ -117,7 +117,7 @@ async def test_panel_can_be_turned_off_and_is_removed_on_unload(hass, house, ent
 
 def test_script_only_calls_its_allowed_services():
     """The page may only lock/unlock the lock, run the unlock script, switch the heater and charger,
-    and switch the lights and set the heating chosen for the House tab."""
+    choose a dishwasher programme from its list, and switch the lights and set the heating chosen for the House tab."""
     assert SCRIPT.count("callService(") == 1
     calls = re.findall(r'this\._call\(([^;]*)\);', SCRIPT)
     assert sorted(calls) == sorted([
@@ -125,6 +125,7 @@ def test_script_only_calls_its_allowed_services():
         '"script", "turn_on", this._cfg.relock_script',
         '"lock", "unlock", this._cfg.lock',
         '"lock", "lock", lock',
+        '"select", "select_option", list, { option: msg.program }',
         '"switch", "turn_off", sw',
         '"switch", "turn_on", this._cfg.heater',
         '"switch", this._val(plug) === "on" ? "turn_off" : "turn_on", plug',
@@ -326,3 +327,9 @@ def test_the_dishwasher_presses_only_the_chosen_buttons_and_asks_first():
     does = part('msg.what === "dishwasher"', "/* One past day for the house page to replay")
     assert "this._cfg.dishwasher_start" in does and "this._cfg.dishwasher_stop" in does
     assert does.count('"button", "press", press') == 1 and "this._sure(" in does and "msg.id" not in does
+
+
+def test_the_dishwasher_programme_is_only_one_from_the_machines_own_list():
+    does = part('msg.what === "dishwasher"', "/* One past day for the house page to replay")
+    assert "options.includes(msg.program)" in does and does.count('"select", "select_option"') == 1
+    assert "this._cfg.dishwasher_program" in does

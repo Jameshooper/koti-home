@@ -678,7 +678,7 @@ class KotiPanel extends HTMLElement {
   _tellDish() {
     const house = this._house;
     if (!house || !house.asked || !house.frame.contentWindow) return;
-    const c = this._cfg, can = [c.dishwasher_start && "start", c.dishwasher_stop && "stop", c.dishwasher_power && "on"].filter(Boolean);
+    const c = this._cfg, can = [c.dishwasher_start && "start", c.dishwasher_stop && "stop", c.dishwasher_power && "on", c.dishwasher_program && "program"].filter(Boolean);
     const sig = can.join();
     if (!can.length || sig === house.dish) return;
     house.dish = sig;
@@ -866,9 +866,15 @@ class KotiPanel extends HTMLElement {
       if (ids.length > 8) this._sure(`Turn ${msg.on === true ? "on" : "off"} ${ids.length} lights?`, msg.on === true ? "Turn on" : "Turn off", go, tell);
       else go();
     } else if (msg.what === "dishwasher") {
-      // only the chosen buttons and switch; starting and stopping wait for a tap here, outside the frame
+      // only the chosen buttons, switch and list; starting and stopping wait for a tap here, outside the frame
       const press = { start: this._cfg.dishwasher_start, stop: this._cfg.dishwasher_stop }[msg.go === "start" || msg.go === "stop" ? msg.go : ""];
-      if (msg.go === "on") {
+      if (msg.go === "program") {
+        // choosing a programme starts nothing; only one of the machine's own list is passed on
+        const list = this._cfg.dishwasher_program, st = list && this._st(list), options = (st && st.attributes.options) || [];
+        if (!list) return no("Koti may not do that yet. Choose the dishwasher under Settings, Devices & services, Koti, Configure.");
+        if (st && st.state !== "unavailable" && options.includes(msg.program)) this._call("select", "select_option", list, { option: msg.program });
+        else return no("The dishwasher can't change programme now.");
+      } else if (msg.go === "on") {
         const power = this._cfg.dishwasher_power;
         if (!power || !this._val(power)) return no("The dishwasher is not answering.");
         this._call("switch", "turn_on", power);

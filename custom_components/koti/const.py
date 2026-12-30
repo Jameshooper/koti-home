@@ -70,6 +70,10 @@ CONF_DISHWASHER_START = "dishwasher_start"
 CONF_DISHWASHER_STOP = "dishwasher_stop"
 CONF_DISHWASHER_POWER = "dishwasher_power"
 CONF_DISHWASHER_PROGRAM = "dishwasher_program"
+# Music players and the TV the House tab may play on and steer
+CONF_MUSIC_PLAYERS = "music_players"
+CONF_TV_PLAYER = "tv_player"
+CONF_TV_REMOTE = "tv_remote"
 
 # Machines to empty: the page says when a finished load is still inside
 CONF_DISHWASHER = "dishwasher"

@@ -75,7 +75,12 @@ end a boost, that is up to your heating). `{koti: "do", what: "robot", run: "scr
 `{koti: "robot", rooms: [{id, name}]}` with the chosen scripts. When a charger is chosen, Koti
 sends `{koti: "charger", state, watts}` each time it changes. When dishwasher buttons are chosen, Koti sends
 `{koti: "dishwasher", can}`, and the page may send `{koti: "do", what: "dishwasher", go}` (`start`, `stop`, `on`, or `program` with `program` set to one of the list's options).
-Starting and stopping ask you first. Koti checks each one, and unlocking, starting the heater and
+Starting and stopping ask you first.
+
+When speakers or a TV are chosen, Koti sends `{koti: "media", players, tv, remote}` and `{koti: "art", id, data}`.
+The page may send `{koti: "do", what: "media", id, go}` (`playpause`, `next`, `previous`, `louder`, `quieter`,
+`browse` with an optional `content_id`, or `choose` with a `content_id` Koti listed) and
+`{koti: "do", what: "remote", key}` for the TV's arrows, select, menu, home, playback, volume, on and off. Koti checks each one, and unlocking, starting the heater and
 switching more than 8 lights ask you first. `{koti: "undo"}` comes back when nothing was done.
 
 A house file with its own pull-up panel can send `{koti: "full"}`. On a phone it then gets the whole screen, and
@@ -110,7 +115,7 @@ The page runs inside Home Assistant's own page with your normal login. It has no
 port or password of its own. It is handed only the entities you choose, and the only
 actions it can take are: lock and unlock the chosen lock, run the chosen unlock script, and
 turn the chosen car heater and car charger switches on or off, and turn the lights and switches chosen for the House
-tab on or off, and run the cleaning scripts chosen for the robot hoover or pause it and send it home, press the chosen "washing machine emptied" button, press the chosen dishwasher start and stop buttons and switch the dishwasher on and choose its programme, and run the chosen camera script. Pictures are shown
+tab on or off, and run the cleaning scripts chosen for the robot hoover or pause it and send it home, press the chosen "washing machine emptied" button, press the chosen dishwasher start and stop buttons and switch the dishwasher on and choose its programme, play music on the chosen speakers and steer the chosen TV, and run the chosen camera script. Pictures are shown
 through Home Assistant's own signed links, for people who are logged in. The sous vide cooker is only shown. The Food
 tab asks the Supervisor for the chosen app's ingress page and nothing else. The House tab runs
 your file in a sandboxed frame with no network access: it can read states through one template, read one past day of history at a time

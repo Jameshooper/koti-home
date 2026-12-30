@@ -674,6 +674,17 @@ class KotiPanel extends HTMLElement {
     house.frame.contentWindow.postMessage({ koti: "robot", rooms }, "*");
   }
 
+  /* Tell the house page which of the dishwasher's buttons it may offer */
+  _tellDish() {
+    const house = this._house;
+    if (!house || !house.asked || !house.frame.contentWindow) return;
+    const c = this._cfg, can = [c.dishwasher_start && "start", c.dishwasher_stop && "stop", c.dishwasher_power && "on"].filter(Boolean);
+    const sig = can.join();
+    if (!can.length || sig === house.dish) return;
+    house.dish = sig;
+    house.frame.contentWindow.postMessage({ koti: "dishwasher", can }, "*");
+  }
+
   _moreInfo(entityId) {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
@@ -788,6 +799,7 @@ class KotiPanel extends HTMLElement {
     this._houseAwake();
     this._tellCharger();
     this._tellRobot();
+    this._tellDish();
     try {
       const unsub = await this._hass.connection.subscribeMessage(
         (ev) => tell(ev && ev.result !== undefined ? { koti: "data", result: ev.result } : { koti: "error" }),
@@ -853,6 +865,20 @@ class KotiPanel extends HTMLElement {
       });
       if (ids.length > 8) this._sure(`Turn ${msg.on === true ? "on" : "off"} ${ids.length} lights?`, msg.on === true ? "Turn on" : "Turn off", go, tell);
       else go();
+    } else if (msg.what === "dishwasher") {
+      // only the chosen buttons and switch; starting and stopping wait for a tap here, outside the frame
+      const press = { start: this._cfg.dishwasher_start, stop: this._cfg.dishwasher_stop }[msg.go === "start" || msg.go === "stop" ? msg.go : ""];
+      if (msg.go === "on") {
+        const power = this._cfg.dishwasher_power;
+        if (!power || !this._val(power)) return no("The dishwasher is not answering.");
+        this._call("switch", "turn_on", power);
+      } else {
+        const st = press && this._st(press);
+        if (!press) return no("Koti may not do that yet. Choose the dishwasher under Settings, Devices & services, Koti, Configure.");
+        if (!st || st.state === "unavailable") return no("The dishwasher can't do that now. Check that it is on, closed and allows remote start.");
+        const start = msg.go === "start", go = () => { this._call("button", "press", press); };
+        this._sure(start ? "Start the dishwasher?" : "Stop the dishwasher?", start ? "Start" : "Stop", go, tell);
+      }
     }
   }
 

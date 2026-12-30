@@ -133,6 +133,8 @@ def test_script_only_calls_its_allowed_services():
         '"vacuum", order, this._cfg.robot',
         '"script", "turn_on", msg.run',
         '"input_button", "press", this._cfg.washer_emptied',
+        '"switch", "turn_on", power',
+        '"button", "press", press',
         '"script", "turn_on", this._cfg.camera_script',
     ]), calls
     assert "const lock = this._cfg.lock;" in SCRIPT and "const sw = this._cfg.heater;" in SCRIPT
@@ -315,3 +317,12 @@ async def test_camera_options_are_only_a_script_and_text_helpers(hass, house, en
 def test_pictures_come_only_from_signed_local_links():
     assert "/^\\/media\\/local\\//.test(got.url)" in SCRIPT
     assert "camera_proxy" not in SCRIPT and "camera/stream" not in SCRIPT
+
+
+from .test_house import part
+
+
+def test_the_dishwasher_presses_only_the_chosen_buttons_and_asks_first():
+    does = part('msg.what === "dishwasher"', "/* One past day for the house page to replay")
+    assert "this._cfg.dishwasher_start" in does and "this._cfg.dishwasher_stop" in does
+    assert does.count('"button", "press", press') == 1 and "this._sure(" in does and "msg.id" not in does

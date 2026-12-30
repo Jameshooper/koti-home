@@ -117,7 +117,8 @@ async def test_panel_can_be_turned_off_and_is_removed_on_unload(hass, house, ent
 
 def test_script_only_calls_its_allowed_services():
     """The page may only lock/unlock the lock, run the unlock script, switch the heater and charger,
-    choose a dishwasher programme from its list, and switch the lights and set the heating chosen for the House tab."""
+    choose a dishwasher programme from its list,
+    play music on the chosen speakers, steer the chosen TV, and switch the lights and set the heating chosen for the House tab."""
     assert SCRIPT.count("callService(") == 1
     calls = re.findall(r'this\._call\(([^;]*)\);', SCRIPT)
     assert sorted(calls) == sorted([
@@ -126,6 +127,10 @@ def test_script_only_calls_its_allowed_services():
         '"lock", "unlock", this._cfg.lock',
         '"lock", "lock", lock',
         '"select", "select_option", list, { option: msg.program }',
+        '"media_player", order, id',
+        '"media_player", "play_media", id, { media_content_id: msg.content_id, media_content_type: item.type }',
+        '"remote", "send_command", id, { command: key }',
+        '"remote", `turn_${msg.key}`, id',
         '"switch", "turn_off", sw',
         '"switch", "turn_on", this._cfg.heater',
         '"switch", this._val(plug) === "on" ? "turn_off" : "turn_on", plug',
@@ -191,6 +196,7 @@ ALLOWED_WS = {
     "get_panels", "supervisor/api", "history/history_during_period", "recorder/statistics_during_period",
     "helen_energy/intervals", "tampere_sahko/intervals", "maiklubi_mcp/schedule",
     "koti/house", "koti/house/set", "render_template", "media_source/resolve_media",
+    "media_player/browse_media",  # the chosen speakers' own library, for the House tab
 }
 
 
@@ -333,3 +339,9 @@ def test_the_dishwasher_programme_is_only_one_from_the_machines_own_list():
     does = part('msg.what === "dishwasher"', "/* One past day for the house page to replay")
     assert "options.includes(msg.program)" in does and does.count('"select", "select_option"') == 1
     assert "this._cfg.dishwasher_program" in does
+
+
+def test_the_house_plays_only_chosen_speakers_and_what_koti_listed():
+    does = part("async _houseMedia(", "_moreInfo(entityId) {")
+    assert "speakers, c.tv_player].find" in does and "offered.get(msg.content_id)" in does
+    assert "!item || !item.play" in does and 'startsWith("media-source://")' in does

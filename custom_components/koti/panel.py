@@ -4,7 +4,7 @@ Built the same way as the Heating (Thermo) and Optima (Eberspächer) pages: a fr
 panel that runs inside Home Assistant's own page with the normal login, so it has no
 server, port or password of its own. It is handed only the entities chosen in the options
 and may only lock and unlock the chosen lock, run the chosen unlock and re-lock scripts, and switch the
-chosen car heater, and switch the lights and switches chosen for the House tab, press the chosen dishwasher start and stop buttons and switch the dishwasher on and choose its programme, and press the chosen "washing machine emptied" button. The sous vide cooker is shown, never switched. The Food tab shows the
+chosen car heater, and switch the lights and switches chosen for the House tab, press the chosen dishwasher start and stop buttons and switch the dishwasher on and choose its programme, play music on the chosen speakers, steer the chosen TV, and press the chosen "washing machine emptied" button. The sous vide cooker is shown, never switched. The Food tab shows the
 chosen app's own page (Ruoka's Recipes) through Home Assistant's ingress, for admins. The Heating and Car tabs show those apps' own pages, with their own
 limits. On a phone, open /koti_static/app.html and use Share, Add to Home Screen.
 """
@@ -26,6 +26,9 @@ from .const import (
     CONF_CHARGER,
     CONF_DISHWASHER_POWER,
     CONF_DISHWASHER_PROGRAM,
+    CONF_MUSIC_PLAYERS,
+    CONF_TV_PLAYER,
+    CONF_TV_REMOTE,
     CONF_DISHWASHER_START,
     CONF_DISHWASHER_STOP,
     CONF_FRONT_PICTURE,
@@ -88,6 +91,8 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         (CONF_DISHWASHER_STOP, "dishwasher_stop", "button"),
         (CONF_DISHWASHER_POWER, "dishwasher_power", "switch"),
         (CONF_DISHWASHER_PROGRAM, "dishwasher_program", "select"),
+        (CONF_TV_PLAYER, "tv_player", "media_player"),
+        (CONF_TV_REMOTE, "tv_remote", "remote"),
         (CONF_WASHER_EMPTIED, "washer_emptied", "input_button"),
         (CONF_CAMERA_SCRIPT, "camera_script", "script"),
         (CONF_FRONT_PICTURE, "front_picture", "input_text"),
@@ -112,6 +117,9 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         config["robot"] = options[CONF_ROBOT]
         scripts = [r for r in options.get(CONF_ROBOT_SCRIPTS) or [] if is_entity_id(r, "script")]
         config["robot_scripts"] = list(dict.fromkeys(scripts))
+    speakers = [m for m in options.get(CONF_MUSIC_PLAYERS) or [] if is_entity_id(m, "media_player")]
+    if speakers:
+        config["music_players"] = list(dict.fromkeys(speakers))
     lock_time = options.get(CONF_LOCK_TIME)
     if is_time(lock_time):
         config["lock_time"] = lock_time

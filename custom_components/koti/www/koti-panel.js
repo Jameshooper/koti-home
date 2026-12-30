@@ -316,6 +316,7 @@ class KotiPanel extends HTMLElement {
     if (this._power && this._tab === "power") this._power.view.update();
     this._tellCharger();
     this._tellRobot();
+    this._tellMedia();
     this._noteMachines();
     if (!HOME_CSS) return;  // set again when the look has loaded
     this._render();
@@ -685,6 +686,82 @@ class KotiPanel extends HTMLElement {
     house.frame.contentWindow.postMessage({ koti: "dishwasher", can }, "*");
   }
 
+  /* Tell the house page what the chosen speakers and TV are playing. Pictures go separately, as
+   * small copies inside the message, because the frame has no network of its own. */
+  _tellMedia() {
+    const house = this._house, c = this._cfg;
+    if (!house || !house.asked || !house.frame.contentWindow) return;
+    const ids = Array.isArray(c.music_players) ? c.music_players : [];
+    if (!ids.length && !c.tv_player && !c.tv_remote) return;
+    const one = (id) => {
+      const st = this._st(id), a = (st && st.attributes) || {}, text = (v) => String(v || "").slice(0, 120);
+      return { id, name: text(a.friendly_name || id), state: st ? st.state : "unavailable", title: text(a.media_title),
+        artist: text(a.media_artist), app: text(a.app_name), volume: typeof a.volume_level === "number" ? a.volume_level : null };
+    };
+    const now = { koti: "media", players: ids.map(one), tv: c.tv_player ? one(c.tv_player) : null, remote: !!c.tv_remote };
+    const sig = JSON.stringify(now);
+    if (sig !== house.media) { house.media = sig; house.frame.contentWindow.postMessage(now, "*"); }
+    for (const id of [...ids, c.tv_player].filter(Boolean)) this._tellArt(house, id);
+  }
+
+  async _tellArt(house, id) {
+    const st = this._st(id), url = (st && st.attributes.entity_picture) || "";
+    const art = house.art || (house.art = {});
+    if (art[id] === url || (!url && art[id] === undefined)) return;
+    art[id] = url;
+    let data = "";
+    // only Home Assistant's own picture links, never an address from outside
+    if (url.startsWith("/") && !url.startsWith("//")) {
+      try {
+        const res = await fetch(url, { credentials: "same-origin" });
+        if (res.ok) {
+          const pic = await createImageBitmap(await res.blob()), k = Math.min(1, 320 / Math.max(pic.width, pic.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(pic.width * k));
+          canvas.height = Math.max(1, Math.round(pic.height * k));
+          canvas.getContext("2d").drawImage(pic, 0, 0, canvas.width, canvas.height);
+          data = canvas.toDataURL("image/jpeg", 0.8);
+        }
+      } catch (e) { data = ""; }
+    }
+    if (this._house === house && art[id] === url && house.frame.contentWindow) house.frame.contentWindow.postMessage({ koti: "art", id, data }, "*");
+  }
+
+  /* Music on a chosen speaker (or the chosen TV's player). The page can browse the speaker's own
+   * library, and play only something Koti has just listed for it. */
+  async _houseMedia(house, msg, tell, no) {
+    const c = this._cfg, speakers = Array.isArray(c.music_players) ? c.music_players : [];
+    const id = [...speakers, c.tv_player].find((x) => x && x === msg.id);
+    if (!id) return no("Koti may not use that player yet. Choose it under Settings, Devices & services, Koti, Configure.");
+    const st = this._st(id);
+    if (!st || st.state === "unavailable") return no("That player is not answering.");
+    const order = { playpause: "media_play_pause", next: "media_next_track", previous: "media_previous_track",
+      louder: "volume_up", quieter: "volume_down" }[["playpause", "next", "previous", "louder", "quieter"].find((g) => g === msg.go)];
+    if (order) { this._call("media_player", order, id); return; }
+    if (!speakers.includes(id)) return;
+    const offered = house.offered || (house.offered = new Map());
+    if (msg.go === "browse") {
+      const at = msg.content_id === undefined ? null : offered.get(msg.content_id);
+      if (at === undefined) return;
+      try {
+        const res = await this._hass.callWS({ type: "media_player/browse_media", entity_id: id,
+          ...(at ? { media_content_id: msg.content_id, media_content_type: at.type } : {}) });
+        const items = ((res && res.children) || [])
+          .filter((i) => typeof i.media_content_id === "string" && !i.media_content_id.startsWith("media-source://"))
+          .slice(0, 200)
+          .map((i) => {
+            offered.set(i.media_content_id, { type: i.media_content_type, play: !!i.can_play });
+            return { id: i.media_content_id, title: String(i.title || "").slice(0, 120), play: !!i.can_play, open: !!i.can_expand };
+          });
+        tell({ koti: "browse", id, at: at ? msg.content_id : null, items });
+      } catch (e) { tell({ koti: "browse", id, at: at ? msg.content_id : null, error: true }); }
+    } else if (msg.go === "choose") {
+      const item = offered.get(msg.content_id);
+      if (!item || !item.play) return;
+      this._call("media_player", "play_media", id, { media_content_id: msg.content_id, media_content_type: item.type });
+    }
+  }
+
   _moreInfo(entityId) {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
@@ -800,6 +877,7 @@ class KotiPanel extends HTMLElement {
     this._tellCharger();
     this._tellRobot();
     this._tellDish();
+    this._tellMedia();
     try {
       const unsub = await this._hass.connection.subscribeMessage(
         (ev) => tell(ev && ev.result !== undefined ? { koti: "data", result: ev.result } : { koti: "error" }),
@@ -865,6 +943,15 @@ class KotiPanel extends HTMLElement {
       });
       if (ids.length > 8) this._sure(`Turn ${msg.on === true ? "on" : "off"} ${ids.length} lights?`, msg.on === true ? "Turn on" : "Turn off", go, tell);
       else go();
+    } else if (msg.what === "media") {
+      this._houseMedia(house, msg, tell, no);
+    } else if (msg.what === "remote") {
+      // the chosen TV remote, and only these keys
+      const id = this._cfg.tv_remote, st = id && this._st(id);
+      if (!st || st.state === "unavailable") return no("The TV remote is not answering.");
+      const key = ["up", "down", "left", "right", "select", "menu", "home", "play_pause", "skip_backward", "skip_forward", "volume_up", "volume_down"].find((k) => k === msg.key);
+      if (key) this._call("remote", "send_command", id, { command: key });
+      else if (msg.key === "on" || msg.key === "off") this._call("remote", `turn_${msg.key}`, id);
     } else if (msg.what === "dishwasher") {
       // only the chosen buttons, switch and list; starting and stopping wait for a tap here, outside the frame
       const press = { start: this._cfg.dishwasher_start, stop: this._cfg.dishwasher_stop }[msg.go === "start" || msg.go === "stop" ? msg.go : ""];

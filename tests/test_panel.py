@@ -196,7 +196,7 @@ ALLOWED_WS = {
     "get_panels", "supervisor/api", "history/history_during_period", "recorder/statistics_during_period",
     "helen_energy/intervals", "tampere_sahko/intervals", "maiklubi_mcp/schedule",
     "koti/house", "koti/house/set", "render_template", "media_source/resolve_media",
-    "media_player/browse_media",  # the chosen speakers' own library, for the House tab
+    "media_player/browse_media", "media_player/search_media",  # the chosen speakers' own library, for the House tab
 }
 
 

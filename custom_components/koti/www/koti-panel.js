@@ -20,6 +20,8 @@ const local = (file, n) => new URL(`./${file}${new URL(import.meta.url).search |
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const waiting = new Set();
 let HOME_CSS = "", doorState, sensorState, nextEvents, gameDay, todayEvents, pastAsk, pastRows, pastMeans, priceOutlook, fullSince, finishedWords, readPicture, pictureWords, isNews;
+// Home Assistant's flag for a media player that can search its library
+const SEARCH_MEDIA = 4194304;
 const wait = (page, text = "Loading…") => {
   const note = document.createElement("p");
   note.setAttribute("role", "status");
@@ -696,7 +698,8 @@ class KotiPanel extends HTMLElement {
     const one = (id) => {
       const st = this._st(id), a = (st && st.attributes) || {}, text = (v) => String(v || "").slice(0, 120);
       return { id, name: text(a.friendly_name || id), state: st ? st.state : "unavailable", title: text(a.media_title),
-        artist: text(a.media_artist), app: text(a.app_name), volume: typeof a.volume_level === "number" ? a.volume_level : null };
+        artist: text(a.media_artist), app: text(a.app_name), volume: typeof a.volume_level === "number" ? a.volume_level : null,
+        search: !!(a.supported_features & SEARCH_MEDIA) };
     };
     const now = { koti: "media", players: ids.map(one), tv: c.tv_player ? one(c.tv_player) : null, remote: !!c.tv_remote };
     const sig = JSON.stringify(now);
@@ -740,19 +743,30 @@ class KotiPanel extends HTMLElement {
     if (order) { this._call("media_player", order, id); return; }
     if (!speakers.includes(id)) return;
     const offered = house.offered || (house.offered = new Map());
-    if (msg.go === "browse") {
+    // one line of a library or a search, remembered so that only listed things can be opened or played
+    const listed = (items) => (items || [])
+      .filter((i) => typeof i.media_content_id === "string" && !i.media_content_id.startsWith("media-source://"))
+      .slice(0, 200)
+      .map((i) => {
+        offered.set(i.media_content_id, { type: i.media_content_type, play: !!i.can_play });
+        return { id: i.media_content_id, title: String(i.title || "").slice(0, 120), play: !!i.can_play, open: !!i.can_expand,
+          kind: ["artist", "album"].includes(i.media_class) ? i.media_class : "" };
+      });
+    if (msg.go === "search") {
+      const query = typeof msg.query === "string" ? msg.query.trim().slice(0, 80) : "";
+      if (!query || !(st.attributes.supported_features & SEARCH_MEDIA)) return;
+      try {
+        const res = await this._hass.callWS({ type: "media_player/search_media", entity_id: id, search_query: query,
+          media_filter_classes: ["artist", "album"] });
+        tell({ koti: "search", id, query: msg.query, items: listed(res && res.result) });
+      } catch (e) { tell({ koti: "search", id, query: msg.query, error: true }); }
+    } else if (msg.go === "browse") {
       const at = msg.content_id === undefined ? null : offered.get(msg.content_id);
       if (at === undefined) return;
       try {
         const res = await this._hass.callWS({ type: "media_player/browse_media", entity_id: id,
           ...(at ? { media_content_id: msg.content_id, media_content_type: at.type } : {}) });
-        const items = ((res && res.children) || [])
-          .filter((i) => typeof i.media_content_id === "string" && !i.media_content_id.startsWith("media-source://"))
-          .slice(0, 200)
-          .map((i) => {
-            offered.set(i.media_content_id, { type: i.media_content_type, play: !!i.can_play });
-            return { id: i.media_content_id, title: String(i.title || "").slice(0, 120), play: !!i.can_play, open: !!i.can_expand };
-          });
+        const items = listed(res && res.children);
         tell({ koti: "browse", id, at: at ? msg.content_id : null, items });
       } catch (e) { tell({ koti: "browse", id, at: at ? msg.content_id : null, error: true }); }
     } else if (msg.go === "choose") {

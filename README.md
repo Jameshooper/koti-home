@@ -79,7 +79,8 @@ Starting and stopping ask you first.
 
 When speakers or a TV are chosen, Koti sends `{koti: "media", players, tv, remote}` and `{koti: "art", id, data}`.
 The page may send `{koti: "do", what: "media", id, go}` (`playpause`, `next`, `previous`, `louder`, `quieter`,
-`browse` with an optional `content_id`, or `choose` with a `content_id` Koti listed) and
+`browse` with an optional `content_id`, `search` with a `query` for artists and albums on a speaker whose player entry
+says `search`, or `choose` with a `content_id` Koti listed) and
 `{koti: "do", what: "remote", key}` for the TV's arrows, select, menu, home, playback, volume, on and off. Koti checks each one, and unlocking, starting the heater and
 switching more than 8 lights ask you first. `{koti: "undo"}` comes back when nothing was done.
 

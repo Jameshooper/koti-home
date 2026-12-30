@@ -52,6 +52,7 @@
           "dishwasher_start": "Dishwasher start button, for the House tab",
           "dishwasher_stop": "Dishwasher stop button, for the House tab",
           "dishwasher_power": "Dishwasher power switch, for the House tab",
+          "dishwasher_program": "Dishwasher programme list, for the House tab",
           "robot": "Robot hoover in the House tab",
           "robot_scripts": "Scripts that send the hoover to clean (one button each, named after the script)",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)"
@@ -119,6 +120,7 @@
           "dishwasher_start": "Dishwasher start button, for the House tab",
           "dishwasher_stop": "Dishwasher stop button, for the House tab",
           "dishwasher_power": "Dishwasher power switch, for the House tab",
+          "dishwasher_program": "Dishwasher programme list, for the House tab",
           "robot": "Robot hoover in the House tab",
           "robot_scripts": "Scripts that send the hoover to clean (one button each, named after the script)",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)",

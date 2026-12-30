@@ -4,7 +4,7 @@ Built the same way as the Heating (Thermo) and Optima (Eberspächer) pages: a fr
 panel that runs inside Home Assistant's own page with the normal login, so it has no
 server, port or password of its own. It is handed only the entities chosen in the options
 and may only lock and unlock the chosen lock, run the chosen unlock and re-lock scripts, and switch the
-chosen car heater, and switch the lights and switches chosen for the House tab, press the chosen dishwasher start and stop buttons and switch the dishwasher on, and press the chosen "washing machine emptied" button. The sous vide cooker is shown, never switched. The Food tab shows the
+chosen car heater, and switch the lights and switches chosen for the House tab, press the chosen dishwasher start and stop buttons and switch the dishwasher on and choose its programme, and press the chosen "washing machine emptied" button. The sous vide cooker is shown, never switched. The Food tab shows the
 chosen app's own page (Ruoka's Recipes) through Home Assistant's ingress, for admins. The Heating and Car tabs show those apps' own pages, with their own
 limits. On a phone, open /koti_static/app.html and use Share, Add to Home Screen.
 """
@@ -25,6 +25,7 @@ from .const import (
     CONF_CAMERA_SCRIPT,
     CONF_CHARGER,
     CONF_DISHWASHER_POWER,
+    CONF_DISHWASHER_PROGRAM,
     CONF_DISHWASHER_START,
     CONF_DISHWASHER_STOP,
     CONF_FRONT_PICTURE,
@@ -86,6 +87,7 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         (CONF_DISHWASHER_START, "dishwasher_start", "button"),
         (CONF_DISHWASHER_STOP, "dishwasher_stop", "button"),
         (CONF_DISHWASHER_POWER, "dishwasher_power", "switch"),
+        (CONF_DISHWASHER_PROGRAM, "dishwasher_program", "select"),
         (CONF_WASHER_EMPTIED, "washer_emptied", "input_button"),
         (CONF_CAMERA_SCRIPT, "camera_script", "script"),
         (CONF_FRONT_PICTURE, "front_picture", "input_text"),

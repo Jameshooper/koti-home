@@ -69,6 +69,7 @@ CONF_ROBOT_SCRIPTS = "robot_scripts"
 CONF_DISHWASHER_START = "dishwasher_start"
 CONF_DISHWASHER_STOP = "dishwasher_stop"
 CONF_DISHWASHER_POWER = "dishwasher_power"
+CONF_DISHWASHER_PROGRAM = "dishwasher_program"
 
 # Machines to empty: the page says when a finished load is still inside
 CONF_DISHWASHER = "dishwasher"

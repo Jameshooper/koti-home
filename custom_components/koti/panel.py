@@ -41,6 +41,7 @@ from .const import (
     CONF_HOUSE_CONTROLS,
     CONF_HOUSE_HEATING,
     CONF_ROBOT,
+    CONF_ROBOT_ROOMS_SCRIPT,
     CONF_ROBOT_SCRIPTS,
     CONF_KWH_CHARGES,
     CONF_POWER_DEVICES,
@@ -118,6 +119,8 @@ def panel_config(entry: ConfigEntry) -> dict[str, Any]:
         config["robot"] = options[CONF_ROBOT]
         scripts = [r for r in options.get(CONF_ROBOT_SCRIPTS) or [] if is_entity_id(r, "script")]
         config["robot_scripts"] = list(dict.fromkeys(scripts))
+        if is_entity_id(options.get(CONF_ROBOT_ROOMS_SCRIPT), "script"):
+            config["robot_rooms_script"] = options[CONF_ROBOT_ROOMS_SCRIPT]
     extras = [s for s in options.get(CONF_DISHWASHER_OPTIONS) or [] if is_entity_id(s, "switch")]
     if extras:
         config["dishwasher_options"] = list(dict.fromkeys(extras))

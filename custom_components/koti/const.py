@@ -64,6 +64,8 @@ CONF_HOUSE_HEATING = "house_heating"
 # hoover away from its own cat bowls and cables; a plain "clean this room" would drive over them.
 CONF_ROBOT = "robot"
 CONF_ROBOT_SCRIPTS = "robot_scripts"
+# Cleans several of those rooms one after another. It gets their entity ids as `rooms`.
+CONF_ROBOT_ROOMS_SCRIPT = "robot_rooms_script"
 
 # The dishwasher's buttons in the House tab. Starting and stopping are asked once more outside the frame.
 CONF_DISHWASHER_START = "dishwasher_start"

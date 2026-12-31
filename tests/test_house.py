@@ -158,10 +158,11 @@ async def test_the_hoover_reaches_the_page_only_with_scripts_that_were_chosen(ha
     assert await hass.config_entries.async_setup(entry.entry_id)
     config = add.await_args.kwargs["config"]
     assert (config["robot"], config["robot_scripts"]) == ("vacuum.robo", ["script.clean_kitchen"])
+    assert "robot_rooms_script" not in config
 
 
 def test_the_house_runs_only_chosen_cleaning_scripts():
     does = part('msg.what === "robot"', 'msg.what === "heating"')
-    assert "(this._cfg.robot_scripts || []).includes(msg.run)" in does
+    assert "runs.every((id) => (this._cfg.robot_scripts || []).includes(id))" in does
     assert '["pause", "start", "home"].find((g) => g === msg.go)' in does
-    assert does.index(".includes(msg.run)") < does.index('"turn_on", msg.run')
+    assert does.index("runs.every(") < does.index('"turn_on", many') < does.index('"turn_on", msg.run')

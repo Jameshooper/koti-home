@@ -59,6 +59,7 @@
           "tv_remote": "TV remote (Apple TV), for the House tab",
           "robot": "Robot hoover in the House tab",
           "robot_scripts": "Scripts that send the hoover to clean (one button each, named after the script)",
+          "robot_rooms_script": "Script that cleans several ticked rooms in turn (optional, adds tick boxes to the House tab)",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)"
         }
       }
@@ -131,6 +132,7 @@
           "tv_remote": "TV remote (Apple TV), for the House tab",
           "robot": "Robot hoover in the House tab",
           "robot_scripts": "Scripts that send the hoover to clean (one button each, named after the script)",
+          "robot_rooms_script": "Script that cleans several ticked rooms in turn (optional, adds tick boxes to the House tab)",
           "food_app": "Food tab app (its slug, such as 31ab0dc4_ruoka)",
           "panel_enabled": "Show Koti in the sidebar"
         }

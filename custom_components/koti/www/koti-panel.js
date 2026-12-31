@@ -671,10 +671,11 @@ class KotiPanel extends HTMLElement {
     if (!house || !house.asked || !this._cfg.robot || !house.frame.contentWindow) return;
     const rooms = (this._cfg.robot_scripts || []).filter((id) => this._st(id))
       .map((id) => ({ id, name: String(this._st(id).attributes.friendly_name || id) }));
-    const sig = JSON.stringify(rooms);
+    const many = !!(this._cfg.robot_rooms_script && this._st(this._cfg.robot_rooms_script));
+    const sig = JSON.stringify([rooms, many]);
     if (sig === house.robot) return;
     house.robot = sig;
-    house.frame.contentWindow.postMessage({ koti: "robot", rooms }, "*");
+    house.frame.contentWindow.postMessage({ koti: "robot", rooms, many }, "*");
   }
 
   /* Tell the house page which of the dishwasher's buttons it may offer */
@@ -931,10 +932,16 @@ class KotiPanel extends HTMLElement {
       const st = this._val(this._cfg.robot);
       if (!this._cfg.robot || !st) return no("The hoover is not answering.");
       const order = { pause: "pause", start: "start", home: "return_to_base" }[["pause", "start", "home"].find((g) => g === msg.go)];
+      const many = this._cfg.robot_rooms_script, going = !!many && this._val(many) === "on";
+      // sending it home also drops the rooms still waiting their turn
+      if (order === "return_to_base" && going) this._call("script", "turn_off", many);
       if (order) { this._call("vacuum", order, this._cfg.robot); return; }
-      if (!(this._cfg.robot_scripts || []).includes(msg.run)) return no("Koti may not run that. Choose it under Settings, Devices & services, Koti, Configure.");
+      const several = Array.isArray(msg.runs), runs = several ? [...new Set(msg.runs)] : [msg.run];
+      if (!runs.length || !runs.every((id) => (this._cfg.robot_scripts || []).includes(id)) || (several && !many)) return no("Koti may not run that. Choose it under Settings, Devices & services, Koti, Configure.");
+      if (going) return no("It is still working through the rooms you ticked.");
       if (!["docked", "idle"].includes(st)) return no("The hoover is busy. Send it home first.");
-      this._call("script", "turn_on", msg.run);
+      if (several) this._call("script", "turn_on", many, { variables: { rooms: runs } });
+      else this._call("script", "turn_on", msg.run);
     } else if (msg.what === "heating") {
       // only rooms chosen in the options, and only these three settings; "Normal" is Home Assistant's "home"
       const label = { eco: "Eco", home: "Normal", boost: "Boost" }[["eco", "home", "boost"].find((m) => m === msg.mode)];

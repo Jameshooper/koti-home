@@ -138,6 +138,8 @@ def test_script_only_calls_its_allowed_services():
         '"climate", "set_preset_mode", msg.id, { preset_mode: msg.mode }',
         '"vacuum", order, this._cfg.robot',
         '"script", "turn_on", msg.run',
+        '"script", "turn_off", many',
+        '"script", "turn_on", many, { variables: { rooms: runs } }',
         '"input_button", "press", this._cfg.washer_emptied',
         '"switch", "turn_on", power',
         '"switch", msg.on === true ? "turn_on" : "turn_off", msg.option',
